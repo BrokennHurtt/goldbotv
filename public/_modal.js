@@ -1,4 +1,4 @@
-﻿<script>
+<script>
 (function(){
   var c=document.getElementById('kwp'); if(!c) return;
   var x=c.getContext('2d'),W,H,seed=31;
@@ -47,7 +47,7 @@
     var v=(em.value||'').trim();
     if(!v||v.indexOf('@')<0){ er.style.color='#ef5f6d'; er.textContent='Enter a valid email'; return; }
     rq.disabled=true; rq.textContent='sending...';
-    fetch('/api/request-key',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({email:v})})
+    fetch('/api/request-key?email='+encodeURIComponent(v),{method:'POST'})
       .then(function(r){return r.json();})
       .then(function(d){
         if(d&&d.ok){ er.style.color='#3ddc84'; er.textContent='Request sent. Admin will contact you.'; rq.textContent='Sent'; }
