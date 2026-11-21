@@ -20,3 +20,4 @@ public/v3.html
 # test probes
 probe2.js
 probe_out.js
+*.bak-*
