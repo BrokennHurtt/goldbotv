@@ -1,4 +1,4 @@
-﻿require('dotenv').config();
+require('dotenv').config();
 'use strict';
 
 const http = require('http');
@@ -52,7 +52,29 @@ http.createServer(async (req, res) => {
       const news = await require('./lib/news').getNews();
       return send(res, 200, news);
     }
-    if (pathname === '/api/price') {
+    if (pathname === '/api/dbg') {
+      const out = {};
+      try {
+        const r1 = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=1d',
+          { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36' } });
+        out.yahoo_status = r1.status;
+        const t1 = await r1.text();
+        out.yahoo_len = t1.length;
+        out.yahoo_head = t1.slice(0, 260);
+      } catch (e) { out.yahoo_err = e.message; }
+      try {
+        const r2 = await fetch('http://127.0.0.1:5001/price');
+        out.bridge_status = r2.status;
+        out.bridge_body = (await r2.text()).slice(0, 260);
+      } catch (e) { out.bridge_err = e.message; }
+      try {
+        const r3 = await fetch('http://127.0.0.1:5001/chart?symbol=XAUUSD&tf=M15');
+        out.chart_status = r3.status;
+        out.chart_body = (await r3.text()).slice(0, 260);
+      } catch (e) { out.chart_err = e.message; }
+      return send(res, 200, out);
+    }
+if (pathname === '/api/price') {
       if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
         return send(res, 200, { price: global.PRICE.v });
       }
