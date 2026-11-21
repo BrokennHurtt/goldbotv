@@ -1,5 +1,5 @@
 import os, json, urllib.request
-from telegram import Update
+from telegram import Update, ReplyKeyboardMarkup
 from telegram.ext import Application, CommandHandler, ContextTypes
 
 BOT   = os.getenv("BOT_TOKEN", "")
@@ -8,6 +8,10 @@ SITE  = (os.getenv("SITE_URL") or "https://pujix.onrender.com").rstrip("/")
 RKEY  = os.getenv("RENDER_API_KEY", "")
 SID   = os.getenv("RENDER_SERVICE_ID", "")
 
+
+KEYBOARD = ReplyKeyboardMarkup(
+    [["/status", "/keys"], ["/newkey 1d", "/newkey 7d"], ["/newkey 1m", "/env"], ["/deploy", "/restart"]],
+    resize_keyboard=True)
 def rq(path, method="GET", body=None):
     url = "https://api.render.com/v1" + path
     data = json.dumps(body).encode() if body is not None else None
@@ -45,7 +49,7 @@ async def start(u: Update, c: ContextTypes.DEFAULT_TYPE):
         "/setkey KEY VALUE - change\n"
         "/deploy - redeploy\n"
         "/restart - restart\n"
-        "/logs - bridge log")
+        "/logs - bridge log", reply_markup=KEYBOARD)
 
 async def status(u: Update, c: ContextTypes.DEFAULT_TYPE):
     if not ok(u): return
