@@ -1,0 +1,23 @@
+﻿<style id="keycss">
+#kmask{position:fixed;inset:0;background:rgba(0,0,0,.88);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}
+#kmask.on{display:flex}
+#kbox{position:relative;background:#050505;border:1px solid #1c1c1c;border-radius:12px;width:100%;max-width:340px;overflow:hidden}
+#kwp{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+#kveil{position:absolute;inset:0;z-index:1;background:rgba(6,6,6,.72)}
+#kinner{position:relative;z-index:2;padding:20px}
+#kinner h3{margin:0 0 5px;font-size:15px;font-weight:700;color:#e6edf7}
+#kinner p{margin:0 0 12px;font-size:11px;color:#7d8b9e;line-height:1.5}
+#kin,#kemail{width:100%;padding:10px 11px;background:rgba(0,0,0,.85);border:1px solid #1c1c1c;border-radius:6px;color:#e6edf7;font-size:12.5px;outline:none;margin-bottom:8px;font-family:ui-monospace,Menlo,monospace}
+#kemail{font-family:inherit}
+#kin:focus,#kemail:focus{border-color:#e8b64c}
+#kerr{font-size:11px;color:#ef5f6d;min-height:14px;margin-bottom:4px}
+#krow{display:flex;gap:7px}
+#krow button{flex:1;padding:9px;border-radius:6px;font-size:11px;font-weight:700;cursor:pointer;border:0;font-family:inherit}
+#kok{background:#e8b64c;color:#14181f}
+#kno{background:#111;color:#7d8b9e;border:1px solid #1c1c1c}
+#kreq{background:#0e1319;color:#e6edf7;border:1px solid #2a3546}
+.kadm{display:flex;align-items:center;gap:8px;margin-top:13px;padding-top:11px;border-top:1px solid rgba(28,28,28,.9);text-decoration:none}
+.ktg{width:24px;height:24px;border-radius:50%;background:#229ED9;display:flex;align-items:center;justify-content:center;flex:0 0 24px}
+.ktx{font-size:10.5px;color:#7d8b9e;line-height:1.4}
+.ktx b{display:block;color:#e6edf7;font-size:11px;font-weight:600}
+</style>
