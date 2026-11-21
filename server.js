@@ -74,6 +74,37 @@ http.createServer(async (req, res) => {
       } catch (e) { out.chart_err = e.message; }
       return send(res, 200, out);
     }
+if (pathname === '/api/yh') {
+      const out = { tests: [] };
+      const UA2 = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36';
+      const urls = [
+        'https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=5d',
+        'https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=15m&range=1d',
+        'https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1h&range=1mo',
+        'https://query1.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=15m&range=5d'
+      ];
+      for (const u of urls) {
+        const o = { u: u.replace('https://query1.finance.yahoo.com/v8/finance/chart/', '') };
+        try {
+          const r = await fetch(u, { headers: { 'User-Agent': UA2, accept: 'application/json' } });
+          o.status = r.status;
+          const j = await r.json();
+          const rr = j && j.chart && j.chart.result && j.chart.result[0];
+          o.hasResult = !!rr;
+          if (rr) {
+            o.ts = (rr.timestamp || []).length;
+            const q = (rr.indicators && rr.indicators.quote && rr.indicators.quote[0]) || {};
+            o.oLen = (q.o || []).length;
+            o.firstO = (q.o || []).slice(0, 3);
+            o.mkt = rr.meta && rr.meta.regularMarketPrice;
+          } else {
+            o.errBody = JSON.stringify(j).slice(0, 160);
+          }
+        } catch (e) { o.err = e.message; }
+        out.tests.push(o);
+      }
+      return send(res, 200, out);
+    }
 if (pathname === '/api/price') {
       if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
         return send(res, 200, { price: global.PRICE.v });
