@@ -1,17 +1,29 @@
-﻿(function(){
+(function(){
   var st = document.createElement('style');
   st.textContent =
     '#nl2{display:flex;flex-direction:column;margin-top:8px}' +
-    '#nl2 a{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid #161616;text-decoration:none}' +
+    '#nl2 a{display:flex;gap:9px;padding:8px 0;border-bottom:1px solid #161616;text-decoration:none;align-items:flex-start}' +
     '#nl2 a:last-child{border-bottom:0}' +
-    '#nl2 .th{width:44px;height:44px;border-radius:5px;background:#141414 center/cover no-repeat;flex:0 0 44px}' +
+    '#nl2 .th{width:40px;height:40px;border-radius:5px;background:#141414 center/contain no-repeat;flex:0 0 40px;border:1px solid #1c1c1c}' +
     '#nl2 .tx{flex:1;min-width:0}' +
     '#nl2 .hl{font-size:10.5px;line-height:1.35;color:#dfe7f1;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}' +
-    '#nl2 .mt{font-size:8.5px;color:#5b6879;margin-top:4px;display:flex;justify-content:space-between}' +
-    '#nl2 .mt b{color:#7d8b9e;font-weight:500}';
+    '#nl2 .mt{display:flex;align-items:center;gap:6px;margin-top:4px}' +
+    '#nl2 .imp{font-size:7.5px;font-weight:800;padding:1px 5px;border-radius:3px;letter-spacing:.05em}' +
+    '#nl2 .hi{background:#3a1a1f;color:#ef5f6d}' +
+    '#nl2 .md{background:#3a2c12;color:#e8b64c}' +
+    '#nl2 .lo{background:#1a2430;color:#7d8b9e}' +
+    '#nl2 .src{font-size:8.5px;color:#7d8b9e}' +
+    '#nl2 .ago{margin-left:auto;font-size:8.5px;color:#5b6879}';
   document.head.appendChild(st);
 
   var KW = /gold|xau|fed|fomc|dollar|inflation|rate cut|treasury|cpi|payroll|silver|oil|iran|usd|central bank/i;
+
+  function impact(t){
+    var s = (t || '').toLowerCase();
+    if (/fed|fomc|rate decision|rate cut|rate hike|cpi|ppi|pce|gdp|inflation|payroll|nfp|nonfarm|jobless|unemployment|retail sales|ism|pmi|recession|war|strike|sanction|tariff|invasion/.test(s)) return ['HI','hi'];
+    if (/dollar|treasury|yield|oil|gold|xau|silver|central bank|jobs|unemployment/.test(s)) return ['MD','md'];
+    return ['LO','lo'];
+  }
 
   function ago(ms){
     var m = Math.round((Date.now() - ms) / 60000);
@@ -25,10 +37,8 @@
     var host = document.querySelector('.news');
     if (!host) return false;
     if (document.getElementById('nl2')) return true;
-
     var a = document.getElementById('nst'); if (a) a.style.display = 'none';
     var b = document.getElementById('nlist'); if (b) b.style.display = 'none';
-
     var box = document.createElement('div');
     box.id = 'nl2';
     host.appendChild(box);
@@ -48,10 +58,13 @@
       }
       box.innerHTML = pick.slice(0, 6).map(function(x){
         var img = x.img ? ' style="background-image:url(' + x.img + ')"' : '';
+        var im = impact(x.t);
         return '<a href="' + (x.url || '#') + '" target="_blank" rel="noopener">' +
           '<div class="th"' + img + '></div>' +
           '<div class="tx"><div class="hl">' + (x.t || '') + '</div>' +
-          '<div class="mt"><b>' + (x.src || '') + '</b><span>' + ago(x.at) + '</span></div></div></a>';
+          '<div class="mt"><span class="imp ' + im[1] + '">' + im[0] + '</span>' +
+          '<span class="src">' + (x.src || '') + '</span>' +
+          '<span class="ago">' + ago(x.at) + '</span></div></div></a>';
       }).join('');
     }).catch(function(){});
   }
