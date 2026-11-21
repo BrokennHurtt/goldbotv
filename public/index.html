@@ -326,6 +326,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
 
     if(d.price){ $('px').textContent=fmt(Number(d.price),dec); var _pm=$('pxm'); if(_pm) _pm.textContent=fmt(Number(d.price),dec); }
 
+    SIG={at:(d.at||Date.now()),mid:((lo+hi)/2),atr:(d.atr||null)};
     var u=d.usage||s.usage||{};
     var tin=(u.input_tokens!=null)?u.input_tokens:u.inputTokens;
     var tout=(u.output_tokens!=null)?u.output_tokens:u.outputTokens;
@@ -415,6 +416,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
 
   resize(); loadChart(); pollNews(); pollQuality(); pollPrice();
   setTimeout(resize,300);
+  var SIG=null;
+  function freshTick(){ var el=$('fresh'); if(!el||!SIG) return; var age=Math.round((Date.now()-SIG.at)/1000); fetch('/api/price').then(function(r){return r.json();}).then(function(j){ var p=Number(j&&j.price); if(!isFinite(p)||!SIG.mid){ el.textContent='generated '+age+'s ago'; return; } var d=p-SIG.mid, ad=Math.abs(d), tol=(SIG.atr||2)*0.5, st, col; if(ad<=tol*0.4){st='IN ZONE';col='var(--grn)';} else if(ad<=tol){st='NEAR';col='var(--gold)';} else {st='STALE - re-analyze';col='var(--red)';} el.innerHTML='generated '+age+'s ago · '+(d>=0?'+':'')+d.toFixed(2)+' from entry · <b style="color:'+col+'">'+st+'</b>'; }).catch(function(){ el.textContent='generated '+age+'s ago'; }); }
+  setInterval(freshTick, 5000);
   setInterval(pollNews,60000); setInterval(pollQuality,30000); setInterval(pollPrice,15000);
 })();
 </script>
