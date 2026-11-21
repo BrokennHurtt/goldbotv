@@ -19,6 +19,27 @@ loadEnv();
 
 const PUB = path.join(__dirname, 'public');
 const PORT = Number(process.env.PORT || 3000);
+const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
+const SB_KEY = process.env.SUPABASE_KEY || '';
+async function sbGet(path) {
+  const r = await fetch(SB_URL + '/rest/v1/' + path, {
+    headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, Accept: 'application/json' }
+  });
+  if (!r.ok) throw new Error('sb ' + r.status);
+  const t = await r.text();
+  return t ? JSON.parse(t) : [];
+}
+async function checkKey(code) {
+  if (!code || !SB_URL || !SB_KEY) return null;
+  try {
+    const rows = await sbGet('access_keys?code=eq.' + encodeURIComponent(String(code).trim()) + '&select=code,plan,expires_at');
+    if (!Array.isArray(rows) || !rows.length) return null;
+    const k = rows[0];
+    if (new Date(k.expires_at).getTime() < Date.now()) return null;
+    return k;
+  } catch (e) { return null; }
+}
+
 const DAILY_CAP = Number(process.env.DAILY_CAP || 60);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
@@ -108,6 +129,8 @@ if (pathname === '/api/yh') {
 if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp/bridge.log','utf8'); return send(res, 200, { log: t.slice(-4000) }); } catch (e) { return send(res, 200, { err: e.message }); } }
     if (pathname === '/api/prompt') { try { return send(res, 200, { p: require('fs').readFileSync('/tmp/prompt.txt','utf8') }); } catch (e) { return send(res, 200, { err: e.message }); } }
     if (pathname === '/api/news2') { if (global.N2 && Date.now() - global.N2.at < 300000) return send(res, 200, global.N2.v); try { const K = process.env.FINNHUB_KEY; if (!K) return send(res, 200, { items: [], note: 'no FINNHUB_KEY' }); const rr = await fetch('https://finnhub.io/api/v1/news?category=general&token=' + K); const arr = await rr.json(); const items = (Array.isArray(arr) ? arr : []).slice(0, 40).map(function (x) { return { t: x.headline, img: x.image, url: x.url, src: x.source, at: (x.datetime || 0) * 1000 }; }); const out = { items: items, note: items.length ? '' : 'no news' }; global.N2 = { at: Date.now(), v: out }; return send(res, 200, out); } catch (e) { return send(res, 200, { items: [], note: e.message }); } }
+    if (pathname === '/api/auth') { const _k = await checkKey(req.headers['x-access-key']); return send(res, 200, _k ? { ok: true, plan: _k.plan, exp: _k.expires_at } : { ok: false }); }
+    if ((pathname === '/api/analyze' || pathname === '/api/analyze-photo') && !(await checkKey(req.headers['x-access-key']))) return send(res, 401, { error: 'key required' });
     if (pathname === '/api/price') {
       if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
         return send(res, 200, { price: global.PRICE.v });

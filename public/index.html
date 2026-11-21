@@ -512,5 +512,46 @@ document.querySelectorAll('.bh').forEach(function(h){
 <script src="/mkt.js"></script>
 <script src="/news.js"></script>
 <style id="newsmob">@media (max-width:1100px){.mid{display:flex!important;flex-direction:column!important}.chart{order:1!important;height:300px!important;min-height:300px!important;overflow:hidden}#chart{height:250px!important;min-height:250px!important}.news{order:2!important;border-left:0!important;border-top:1px solid var(--line);padding:12px 14px!important}}</style>
+<style id="keycss">
+#kmask{position:fixed;inset:0;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;z-index:9999;padding:16px}
+#kmask.on{display:flex}
+#kbox{background:#0a0a0a;border:1px solid #1c1c1c;border-radius:12px;padding:22px;width:100%;max-width:360px}
+#kbox h3{margin:0 0 6px;font-size:15px;color:#e6edf7}
+#kbox p{margin:0 0 14px;font-size:11.5px;color:#7d8b9e;line-height:1.5}
+#kbox input{width:100%;padding:11px 12px;background:#000;border:1px solid #1c1c1c;border-radius:6px;
+  color:#e6edf7;font-family:ui-monospace,Menlo,monospace;font-size:13px;letter-spacing:.06em;outline:none}
+#kbox input:focus{border-color:#e8b64c}
+#kerr{font-size:11px;color:#ef5f6d;margin-top:8px;min-height:14px}
+#krow{display:flex;gap:8px;margin-top:14px}
+#krow button{flex:1;padding:10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;border:0}
+#kok{background:#e8b64c;color:#14181f}
+#kno{background:#111;color:#7d8b9e;border:1px solid #1c1c1c!important}
+</style>
+<div id="kmask">
+  <div id="kbox">
+    <h3>Access key required</h3>
+    <p>Enter your key to run analysis. Ask the admin for a 1-day, 7-day or 30-day key.</p>
+    <input id="kin" placeholder="PUJIX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+    <div id="kerr"></div>
+    <div id="krow"><button id="kno">Cancel</button><button id="kok">Unlock</button></div>
+  </div>
+</div>
+<script>
+(function(){
+  function $(i){return document.getElementById(i);}
+  window.showKey=function(){ $('kerr').textContent=''; $('kmask').classList.add('on'); setTimeout(function(){ $('kin').focus(); },60); };
+  $('kno').onclick=function(){ $('kmask').classList.remove('on'); };
+  $('kok').onclick=function(){
+    var v=($('kin').value||'').trim().toUpperCase();
+    if(!v){ $('kerr').textContent='Enter a key'; return; }
+    $('kerr').textContent='checking...';
+    fetch('/api/auth',{headers:{'x-access-key':v}}).then(function(r){return r.json();}).then(function(d){
+      if(d&&d.ok){ localStorage.setItem('pujix_key',v); $('kmask').classList.remove('on');
+        var b=document.getElementById('go'); if(b) b.click(); }
+      else { $('kerr').textContent='Invalid or expired key'; }
+    }).catch(function(){ $('kerr').textContent='Network error'; });
+  };
+})();
+</script>
 </body>
 </html>
