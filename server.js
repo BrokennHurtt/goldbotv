@@ -118,7 +118,7 @@ if (pathname === '/api/price') {
           return send(res, 200, { price: gp });
         }
       } catch (e) {}
-      return send(res, 200, { price: null });
+      try { const _m = await require('./lib/market').getCandles('XAUUSD','M15',3); if (_m && _m.length) { const _lp = Number(_m[_m.length-1].c); if (isFinite(_lp) && _lp > 0) { global.PRICE = { at: Date.now(), v: _lp }; return send(res, 200, { price: _lp }); } } } catch (e) {} return send(res, 200, { price: null });
     }
       if (pathname === '/api/quality') {
     try {
