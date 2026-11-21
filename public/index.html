@@ -340,7 +340,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     var b=$('go'); b.disabled=true; b.textContent='Analyzing…';
     $('err').classList.remove('on'); t0=Date.now();
     var tk=setInterval(function(){ b.textContent='Analyzing '+((Date.now()-t0)/1000).toFixed(0)+'s'; },500);
-    fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json'},
+    fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json','x-access-key':(localStorage.getItem('pujix_key')||'')},
       body:JSON.stringify({symbol:SYM})})
       .then(function(r){return r.json();})
       .then(function(d){ if(d.error) throw new Error(d.error); apply(d); })
@@ -348,7 +348,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
         $('lat').textContent=((Date.now()-t0)/1000).toFixed(1)+'s'; })
       .then(function(){ clearInterval(tk); b.disabled=false; b.textContent='Analyze'; });
   }
-  $('go').onclick=run;
+  $('go').onclick=function(){ if(!localStorage.getItem('pujix_key')){ if(window.showKey) window.showKey(); return; } run(); };
 
   /* copy buttons */
   document.querySelectorAll('.cp').forEach(function(btn){
