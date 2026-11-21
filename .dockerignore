@@ -1,0 +1,14 @@
+﻿node_modules
+.env
+.git
+__pycache__
+*.pyc
+*.log
+*.bak*
+public/*.bak*
+public/index.pre-v3.html
+public/index.before-big.html
+public/v2.html
+public/v3.html
+probe2.js
+probe_out.js
