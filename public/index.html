@@ -324,7 +324,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
     if(ok(tp2)) lv.push({p:tp2,c:'#3ddc84',t:'TP2'});
     drawLevels(lv);
 
-    if(d.price){ $('px').textContent=fmt(Number(d.price),dec); $('pxm').textContent=fmt(Number(d.price),dec); }
+    if(d.price){ $('px').textContent=fmt(Number(d.price),dec); var _pm=$('pxm'); if(_pm) _pm.textContent=fmt(Number(d.price),dec); }
 
     var u=d.usage||s.usage||{};
     var tin=(u.input_tokens!=null)?u.input_tokens:u.inputTokens;
@@ -397,7 +397,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
   /* price */
   function pollPrice(){
     fetch('/api/price').then(function(r){return r.json();}).then(function(j){
-      if(j&&isFinite(j.price)){ $('px').textContent=fmt(Number(j.price),2); $('pxm').textContent=fmt(Number(j.price),2); }
+      if(j&&isFinite(j.price)){ $('px').textContent=fmt(Number(j.price),2); var _pm2=$('pxm'); if(_pm2) _pm2.textContent=fmt(Number(j.price),2); }
     }).catch(function(){});
   }
 
