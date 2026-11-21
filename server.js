@@ -107,6 +107,7 @@ if (pathname === '/api/yh') {
     }
 if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp/bridge.log','utf8'); return send(res, 200, { log: t.slice(-4000) }); } catch (e) { return send(res, 200, { err: e.message }); } }
     if (pathname === '/api/prompt') { try { return send(res, 200, { p: require('fs').readFileSync('/tmp/prompt.txt','utf8') }); } catch (e) { return send(res, 200, { err: e.message }); } }
+    if (pathname === '/api/news2') { if (global.N2 && Date.now() - global.N2.at < 300000) return send(res, 200, global.N2.v); try { const K = process.env.FINNHUB_KEY; if (!K) return send(res, 200, { items: [], note: 'no FINNHUB_KEY' }); const rr = await fetch('https://finnhub.io/api/v1/news?category=general&token=' + K); const arr = await rr.json(); const items = (Array.isArray(arr) ? arr : []).slice(0, 40).map(function (x) { return { t: x.headline, img: x.image, url: x.url, src: x.source, at: (x.datetime || 0) * 1000 }; }); const out = { items: items, note: items.length ? '' : 'no news' }; global.N2 = { at: Date.now(), v: out }; return send(res, 200, out); } catch (e) { return send(res, 200, { items: [], note: e.message }); } }
     if (pathname === '/api/price') {
       if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
         return send(res, 200, { price: global.PRICE.v });
