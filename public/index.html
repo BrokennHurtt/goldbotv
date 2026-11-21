@@ -6,10 +6,10 @@
 <title>PUJIX GOLD — XAUUSD</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-:root{--bg:#0b0f16;--card:#0d1219;--line:#1e2733;--line2:#161d27;
+:root{--bg:#000000;--card:#0a0a0a;--line:#1c1c1c;--line2:#141414;
   --gold:#e8b64c;--red:#ef5f6d;--grn:#3ddc84;--tx:#e6edf7;--mut:#7d8b9e;--dim:#4b5869}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx);
+html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx);
   font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .app{height:100vh;display:flex;flex-direction:column;background:var(--bg)}
 
@@ -136,7 +136,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
     <div class="logo"><i></i>PUJIX GOLD</div>
     <div class="sym">XAUUSD</div>
     <div class="px" id="px">—</div>
-    <div class="live">LIVE</div>
+    <div class="live">LIVE</div><div class="mktchip" id="mkt"></div>
     <div class="sp"></div>
     <div class="tf" id="tfs">
       <b data-tf="M5">M5</b><b data-tf="M15" class="on">M15</b><b data-tf="H1">H1</b><b data-tf="H4">H4</b>
@@ -216,8 +216,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#080b10;color:var(--tx
 
   /* chart */
   var chart = LightweightCharts.createChart($('chart'),{
-    layout:{background:{color:'#0b0f16'},textColor:'#7d8b9e',fontSize:11,fontFamily:'Inter,sans-serif'},
-    grid:{vertLines:{color:'#161d27'},horzLines:{color:'#161d27'}},
+    layout:{background:{color:'#000000'},textColor:'#7d8b9e',fontSize:11,fontFamily:'Inter,sans-serif'},
+    grid:{vertLines:{color:'#141414'},horzLines:{color:'#141414'}},
     rightPriceScale:{borderColor:'#1e2733',scaleMargins:{top:.08,bottom:.08}},
     timeScale:{borderColor:'#1e2733',timeVisible:true,secondsVisible:false,rightOffset:5},
     crosshair:{mode:LightweightCharts.CrosshairMode.Normal},
@@ -507,5 +507,7 @@ document.querySelectorAll('.bh').forEach(function(h){
   .lfoot{font-size:10px!important}
 }
 </style>
+<style id="mktcss">.mktchip{display:none;align-items:center;gap:6px;font-size:11px;padding:4px 12px;border-radius:20px;border:1px solid #4a1c24;background:#2a1216;color:#ef8f99;white-space:nowrap}.mktchip.on{display:flex}.mktchip.ok{background:#12241a;border-color:#22452f;color:#8fd6a8}.mktchip i{width:6px;height:6px;border-radius:50%;background:#ef5f6d;flex:0 0 auto}.mktchip.ok i{background:#3ddc84}.mktchip b{font-weight:600}</style>
+<script src="/mkt.js"></script>
 </body>
 </html>
