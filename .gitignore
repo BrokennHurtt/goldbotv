@@ -1,0 +1,22 @@
+﻿node_modules/
+.env
+__pycache__/
+*.pyc
+*.log
+
+# backups
+*.bak
+*.bak.*
+public/*.bak*
+public/index.pre-v3.html
+public/index.before-big.html
+public/index.bak-mobile
+public/index.bak-auto
+public/index.bak-timer
+public/index.bak-m2
+public/v2.html
+public/v3.html
+
+# test probes
+probe2.js
+probe_out.js

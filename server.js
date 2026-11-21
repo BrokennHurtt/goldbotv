@@ -1,0 +1,173 @@
+﻿require('dotenv').config();
+'use strict';
+
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+
+function loadEnv() {
+  const p = path.join(__dirname, '.env');
+  try {
+    if (!fs.existsSync(p)) return;
+    fs.readFileSync(p, 'utf8').split(/\r?\n/).forEach((line) => {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    });
+  } catch (e) {}
+}
+loadEnv();
+
+const PUB = path.join(__dirname, 'public');
+const PORT = Number(process.env.PORT || 3000);
+const DAILY_CAP = Number(process.env.DAILY_CAP || 60);
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
+
+const CACHE = new Map();
+let callsToday = 0;
+let dayStamp = new Date().toDateString();
+
+function send(res, code, obj) {
+  res.writeHead(code, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+  res.end(JSON.stringify(obj));
+}
+
+function body(req) {
+  return new Promise((ok, no) => {
+    let d = '';
+    req.on('data', (c) => { d += c; if (d.length > 15000000) req.destroy(); });
+    req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch (e) { no(e); } });
+    req.on('error', no);
+  });
+}
+
+const TF_MAP = { '5m': 'M5', '15m': 'M15', '30m': 'M30', '1h': 'H1', '4h': 'H4', '1d': 'D1' };
+
+http.createServer(async (req, res) => {
+  const u = new URL(req.url, 'http://x');
+  let pathname = u.pathname === '/' ? '/index.html' : u.pathname;
+  if (pathname === '/photo') pathname = '/photo.html';
+
+  try {
+    if (pathname === '/api/news') {
+      const news = await require('./lib/news').getNews();
+      return send(res, 200, news);
+    }
+    if (pathname === '/api/price') {
+      if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
+        return send(res, 200, { price: global.PRICE.v });
+      }
+      try {
+        const gr = await fetch('http://127.0.0.1:5001/price');
+        const gj = await gr.json();
+        const gp = Number(gj.price);
+        if (isFinite(gp) && gp > 0) {
+          global.PRICE = { at: Date.now(), v: gp };
+          return send(res, 200, { price: gp });
+        }
+      } catch (e) {}
+      return send(res, 200, { price: null });
+    }
+      if (pathname === '/api/quality') {
+    try {
+      const qq = new URL(req.url, 'http://x').searchParams;
+      const qs = qq.get('symbol') || 'XAUUSD';
+      const qt = qq.get('tf') || 'M15';
+      const qc = await require('./lib/market').getCandles(qs, qt, 80);
+      const qr = require('./lib/quality').assess(qc);
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify(qr));
+    } catch (e) {
+      res.writeHead(500, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: String(e.message || e) }));
+    }
+    return;
+  }
+
+if (pathname === '/api/chart') {
+      const s = (u.searchParams.get('symbol') || 'XAUUSD').toUpperCase();
+      const tf = TF_MAP[(u.searchParams.get('tf') || '15m').toLowerCase()] || 'M15';
+      const candles = await require('./lib/market').getCandles(s, tf, 300);
+      return send(res, 200, { candles: candles });
+    }
+
+    if (pathname === '/api/analyze' && req.method === 'POST') {
+      const rb = await body(req);
+      const s = (rb.symbol || 'XAUUSD').toUpperCase();
+      const img = rb.image || null;
+
+      const today = new Date().toDateString();
+      if (today !== dayStamp) { dayStamp = today; callsToday = 0; }
+      if (callsToday >= DAILY_CAP) return send(res, 429, { error: 'daily cap reached (' + DAILY_CAP + ')' });
+
+      const force = /[?&]force=1/.test(req.url);
+    let ck = s;
+
+      if (img) { ck = s + '#img:' + require('crypto').createHash('sha1').update(String(img)).digest('hex').slice(0, 16); }
+
+      if (!img) {
+        const hit = CACHE.get(ck);
+        if (!force && hit && Date.now() - hit.at < (img ? 30000 : 300000)) return send(res, 200, Object.assign({}, hit.data, { cached: true }));
+      }
+
+      callsToday++;
+      const data = await require('./lib/analyze').analyze(s, img, { textOnly: (await require('./lib/quality').assess(await require('./lib/market').getCandles(s, 'M15', 80))).level === 'choppy' });
+      CACHE.set(ck, { at: Date.now(), data: data });
+      return send(res, 200, data);
+    }
+
+    const f = path.join(PUB, path.normalize(pathname).replace(/^[/\\]+/, ''));
+if (pathname === '/api/chat' && req.method === 'POST') {
+  try {
+    const body = await readBody(req);
+    const payload = JSON.parse(body || '{}');
+    const r = await fetch(process.env.ANTHROPIC_BASE_URL + '/v1/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'anthropic-version': '2023-06-01',
+        authorization: 'Bearer ' + process.env.ANTHROPIC_AUTH_TOKEN
+      },
+      body: JSON.stringify({
+        model: 'claude-haiku-4-5-20251001',
+        max_tokens: 1024,
+        messages: [{ role: 'user', content: String(payload.message || '') }]
+      })
+    });
+    const data = await r.json();
+    res.writeHead(r.status, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ text: data?.content?.[0]?.text ?? '', usage: data?.usage }));
+  } catch (e) {
+    res.writeHead(500, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ error: String(e.message || e) }));
+  }
+  return;
+}
+    if (!f.startsWith(PUB) || !fs.existsSync(f)) return send(res, 404, { error: 'not found' });
+    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
+    fs.createReadStream(f).pipe(res);
+  } catch (e) {
+    console.error('ERR ' + u.pathname + ' -> ' + e.message);
+    send(res, 500, { error: e.message });
+  }
+}).listen(PORT, () => console.log('http://localhost:' + PORT));
+
+
+
+
+
+
+function readBody(req) {
+  return new Promise((res, rej) => {
+    let d = '';
+    req.on('data', c => (d += c));
+    req.on('end', () => res(d));
+    req.on('error', rej);
+  });
+}
+
+
+
+
+
+
+

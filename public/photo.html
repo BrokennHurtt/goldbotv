@@ -1,0 +1,154 @@
+﻿<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Photo Analysis</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b0e11; color: #e6edf3; font: 15px/1.5 system-ui, sans-serif; padding: 20px; }
+  header { display: flex; align-items: center; gap: 10px; padding-bottom: 20px; border-bottom: 1px solid #161b22; margin-bottom: 20px; }
+  header h1 { font-size: 20px; margin: 0; flex: 1; font-weight: 600; }
+  a { color: #e0b15a; text-decoration: none; font-weight: 600; }
+  .card { background: #11161d; border: 1px solid #1c232c; border-radius: 12px; padding: 20px; margin-bottom: 20px; max-width: 800px; margin-left: auto; margin-right: auto; }
+  textarea, input[type=file] { background: #151a21; color: #fff; border: 1px solid #21262d; border-radius: 8px; padding: 10px; width: 100%; margin-bottom: 15px; font-family: inherit; }
+  button { border: 0; border-radius: 8px; padding: 10px 20px; font-weight: 700; cursor: pointer; width: 100%; }
+  #photoAnalyzeBtn { background: #22c55e; color: #04140a; }
+  #clearBtn { background: #3b1219; color: #f87171; border: 1px solid #ef4444; margin-top: 10px; }
+  button:disabled { opacity: .5; }
+  .pill { padding: 6px 14px; border-radius: 8px; font-weight: 800; background: #1f2937; }
+  .BUY { background: #10331f; color: #4ade80; border: 1px solid #22c55e; }
+  .SELL { background: #3b1219; color: #f87171; border: 1px solid #ef4444; }
+  .WAIT { background: #2b2a17; color: #e0b15a; border: 1px solid #a8873f; }
+  .big { font-size: 24px; font-weight: 800; }
+  .green { color: #4ade80; } .red { color: #f87171; }
+  .muted { color: #8b949e; font-size: 13px; }
+  .label { color: #e0b15a; font-size: 12px; letter-spacing: 1px; text-transform: uppercase; margin: 15px 0 5px; font-weight: 700; }
+  #photoResult img{display:none}
+  #photoResult .big{font-size:27px;font-weight:800;display:block;margin-top:2px;letter-spacing:-.5px}
+  #photoResult .label{font-size:10px;letter-spacing:1.5px;color:#6f7c8d;margin-top:13px}</style>
+</head>
+<body>
+<header>
+  <h1>Photo Analysis</h1>
+  <a href="/">Back to Live Chart</a>
+</header>
+
+<div class="card">
+  <div class="muted" style="margin-bottom:10px;">Upload or paste a chart image to analyze:</div>
+  <input type="file" id="photoFile" accept="image/*">
+  <textarea id="photoText" placeholder="Click here and press Ctrl+V to paste image" rows="3"></textarea>
+  <button id="photoAnalyzeBtn">Analyze Photo</button>
+  <button id="clearBtn">Clear &amp; Renew</button>
+</div>
+
+<div id="photoResult" class="card" style="display:none; text-align:center;">
+  <div><span id="verdict" class="pill WAIT">&mdash;</span> <span id="conf" style="margin-left:10px; font-size:20px; font-weight:700;">&mdash;</span></div>
+  <div id="bias" class="muted" style="margin-top:10px;"></div>
+  <div class="label">ENTRY</div>
+  <div id="entry" class="big green">&mdash;</div>
+  <div class="label">STOP LOSS</div>
+  <div id="sl" class="big red">&mdash;</div>
+  <div class="label">TP1 / TP2</div>
+  <div id="tps" class="big green">&mdash;</div>
+  <div id="rationale" class="muted" style="margin-top:20px; text-align:left; padding:10px; background:#0b0e11; border-radius:8px;"></div>
+</div>
+
+<script>
+  var el = function (id) { return document.getElementById(id); };
+  var photoBase64 = null;
+
+  function paint(s) {
+    el('photoResult').style.display = 'block';
+    el('verdict').className = 'pill ' + s.verdict;
+    el('verdict').textContent = s.verdict;
+    el('conf').textContent = s.confidence + '%';
+    el('bias').innerHTML = '<strong>' + s.macro.stance + '</strong> - ' + s.macro.text;
+    el('entry').textContent = s.entry.low + ' - ' + s.entry.high;
+    el('sl').textContent = s.stop_loss;
+    el('tps').textContent = s.tp1 + ' / ' + s.tp2;
+    el('rationale').textContent = s.rationale;
+  }
+
+  var savedImg = localStorage.getItem('lastPhoto');
+  if (savedImg) { photoBase64 = savedImg; el('photoText').value = '[Image restored]'; }
+  var savedRes = localStorage.getItem('lastPhotoResult');
+  if (savedRes) { try { paint(JSON.parse(savedRes)); } catch (e) {} }
+
+  el('photoFile').onchange = function (e) {
+    var f = e.target.files[0];
+    if (!f) return;
+    var rd = new FileReader();
+    rd.onload = function (ev) {
+      photoBase64 = ev.target.result;
+      el('photoText').value = '[Image uploaded]';
+      localStorage.setItem('lastPhoto', photoBase64);
+    };
+    rd.readAsDataURL(f);
+  };
+
+  el('photoText').onpaste = function (e) {
+    var items = e.clipboardData.items;
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].type.indexOf('image') !== -1) {
+        var blob = items[i].getAsFile();
+        var rd = new FileReader();
+        rd.onload = function (ev) {
+          photoBase64 = ev.target.result;
+          el('photoText').value = '[Image pasted]';
+          localStorage.setItem('lastPhoto', photoBase64);
+        };
+        rd.readAsDataURL(blob);
+      }
+    }
+  };
+
+  el('photoAnalyzeBtn').onclick = function () {
+    if (!photoBase64) { alert('Please upload or paste an image first.'); return; }
+    var btn = el('photoAnalyzeBtn');
+    btn.disabled = true;
+    btn.textContent = 'Analyzing...';
+    fetch('/api/analyze', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ symbol: 'XAUUSD', image: photoBase64 })
+    })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.error) throw new Error(j.error);
+        if (!j.signal || !j.signal.verdict) throw new Error('invalid AI response, try again');
+        paint(j.signal);
+        localStorage.setItem('lastPhotoResult', JSON.stringify(j.signal));
+      })
+      .catch(function (e) { alert('Error: ' + e.message); })
+      .then(function () { btn.disabled = false; btn.textContent = 'Analyze Photo'; });
+  };
+
+  el('clearBtn').onclick = function () {
+    localStorage.removeItem('lastPhoto');
+    localStorage.removeItem('lastPhotoResult');
+    photoBase64 = null;
+    el('photoText').value = '';
+    el('photoFile').value = '';
+    el('photoResult').style.display = 'none';
+  };
+</script>
+<div id="pvWrap" style="display:none;margin:0 0 10px"><img id="pv" style="display:block;width:100%;max-height:52vh;object-fit:contain;background:#0b0e13;border:1px solid #21262d;border-radius:10px"></div>
+<script>
+(function () {
+  var wrap = document.getElementById('pvWrap');
+  var img = document.getElementById('pv');
+  var t = document.getElementById('photoText');
+  if (t && t.parentNode) t.parentNode.insertBefore(wrap, t);
+  setInterval(function () {
+    var s = localStorage.getItem('lastPhoto');
+    if (s && img.getAttribute('src') !== s) { img.src = s; wrap.style.display = 'block'; }
+    if (!s && wrap.style.display === 'block') { wrap.style.display = 'none'; img.removeAttribute('src'); }
+  }, 400);
+})();
+</script>
+</body>
+</html>
+
+
+
