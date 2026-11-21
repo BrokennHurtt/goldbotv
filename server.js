@@ -105,7 +105,8 @@ if (pathname === '/api/yh') {
       }
       return send(res, 200, out);
     }
-if (pathname === '/api/price') {
+if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp/bridge.log','utf8'); return send(res, 200, { log: t.slice(-4000) }); } catch (e) { return send(res, 200, { err: e.message }); } }
+    if (pathname === '/api/price') {
       if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
         return send(res, 200, { price: global.PRICE.v });
       }

@@ -1,4 +1,4 @@
-﻿FROM node:20-slim
+FROM node:20-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip \
  && rm -rf /var/lib/apt/lists/*
@@ -13,4 +13,4 @@ COPY . .
 ENV PORT=10000
 EXPOSE 10000
 
-CMD ["sh","-c","printenv | grep -E '^(FABLE_|EXN_|ANTHROPIC_)' > .env; python3 bridge.py & node server.js"]
+CMD ["sh","-c","printenv | grep -E '^(FABLE_|EXN_|ANTHROPIC_)' > .env; python3 bridge.py > /tmp/bridge.log 2>&1 & node server.js"]
