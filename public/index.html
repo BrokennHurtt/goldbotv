@@ -413,6 +413,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   /* boot — NO auto analyze */
   function resize(){ chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight}); }
   window.addEventListener('resize',function(){ setTimeout(resize,150); });
+  if(window.ResizeObserver){ new ResizeObserver(function(){ resize(); }).observe($('chart')); }
 
   resize(); loadChart(); pollNews(); pollQuality(); pollPrice();
   setTimeout(resize,300);

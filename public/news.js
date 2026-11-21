@@ -27,10 +27,18 @@
 
   function ago(ms){
     var m = Math.round((Date.now() - ms) / 60000);
-    if (m < 60) return m + 'm';
+    if (m < -1){
+      var a = Math.abs(m);
+      if (a < 60) return 'in ' + a + 'm';
+      var hh = Math.floor(a / 60);
+      if (hh < 24) return 'in ' + hh + 'h';
+      return 'in ' + Math.floor(hh / 24) + 'd';
+    }
+    if (m <= 1) return 'now';
+    if (m < 60) return m + 'm ago';
     var h = Math.floor(m / 60);
-    if (h < 24) return h + 'h';
-    return Math.floor(h / 24) + 'd';
+    if (h < 24) return h + 'h ago';
+    return Math.floor(h / 24) + 'd ago';
   }
 
   function build(){
