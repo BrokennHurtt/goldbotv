@@ -18,6 +18,7 @@ function loadEnv() {
 loadEnv();
 
 const PUB = path.join(__dirname, 'public');
+require('./lib/scanner-api').boot();
 const PORT = Number(process.env.PORT || 3000);
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
 const SB_KEY = process.env.SUPABASE_KEY || '';
@@ -129,7 +130,8 @@ if (pathname === '/api/yh') {
 if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp/bridge.log','utf8'); return send(res, 200, { log: t.slice(-4000) }); } catch (e) { return send(res, 200, { err: e.message }); } }
     if (pathname === '/api/prompt') { try { return send(res, 200, { p: require('fs').readFileSync('/tmp/prompt.txt','utf8') }); } catch (e) { return send(res, 200, { err: e.message }); } }
     if (pathname === '/api/news2') { if (global.N2 && Date.now() - global.N2.at < 300000) return send(res, 200, global.N2.v); try { const K = process.env.FINNHUB_KEY; if (!K) return send(res, 200, { items: [], note: 'no FINNHUB_KEY' }); const rr = await fetch('https://finnhub.io/api/v1/news?category=general&token=' + K); const arr = await rr.json(); const items = (Array.isArray(arr) ? arr : []).slice(0, 40).map(function (x) { return { t: x.headline, img: x.image, url: x.url, src: x.source, at: (x.datetime || 0) * 1000 }; }); const out = { items: items, note: items.length ? '' : 'no news' }; global.N2 = { at: Date.now(), v: out }; return send(res, 200, out); } catch (e) { return send(res, 200, { items: [], note: e.message }); } }
-    if (pathname === '/api/auth') { const _k = await checkKey(req.headers['x-access-key']); return send(res, 200, _k ? { ok: true, plan: _k.plan, exp: _k.expires_at } : { ok: false }); }
+      if (pathname.indexOf('/api/scanner') === 0) { return require('./lib/scanner-api').handle(req, res, pathname, null, send, checkKey); }
+  if (pathname === '/api/auth') { const _k = await checkKey(req.headers['x-access-key']); return send(res, 200, _k ? { ok: true, plan: _k.plan, exp: _k.expires_at } : { ok: false }); }
     if ((pathname === '/api/analyze' || pathname === '/api/analyze-photo') && !(await checkKey(req.headers['x-access-key']))) return send(res, 401, { error: 'key required' });
     if (pathname === '/api/request-key' && req.method === 'POST') { const _em = String(u.searchParams.get('email') || '').slice(0, 120); if (!_em || _em.indexOf('@') < 0) return send(res, 400, { ok: false }); try { const _tk = process.env.BOT_TOKEN; const _ch = process.env.ADMIN_CHAT_ID; if (_tk && _ch) { const _msg = 'New key request' + String.fromCharCode(10,10) + 'email: ' + _em + String.fromCharCode(10) + 'time: ' + new Date().toISOString() + String.fromCharCode(10,10) + '/newkey 1d'; await fetch('https://api.telegram.org/bot' + _tk + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: _ch, text: _msg }) }); } return send(res, 200, { ok: true }); } catch (e) { return send(res, 200, { ok: false, err: e.message }); } }
     if (pathname === '/api/price') {
