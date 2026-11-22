@@ -178,7 +178,8 @@ if (pathname === '/api/chart') {
       const s = (u.searchParams.get('symbol') || 'XAUUSD').toUpperCase();
       const _tfRaw = (u.searchParams.get('tf') || '15m').toLowerCase();
       const tf = TF_MAP[_tfRaw] || TF_MAP[_tfRaw.slice(1) + _tfRaw.charAt(0)] || 'M15';
-      const candles = await require('./lib/market').getCandles(s, tf, 300);
+      const _n = Math.min(300, Math.max(2, parseInt(u.searchParams.get('n') || '300', 10) || 300));
+      const candles = await require('./lib/market').getCandles(s, tf, _n);
       return send(res, 200, { candles: candles });
     }
 
