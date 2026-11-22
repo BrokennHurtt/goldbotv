@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PUJIX GOLD � XAUUSD</title>
+<title>PUJIX GOLD - XAUUSD</title>
 <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
 <style>
 :root{--bg:#000000;--card:#0a0a0a;--line:#1c1c1c;--line2:#141414;
@@ -135,7 +135,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   <div class="tb">
     <div class="logo"><i></i>PUJIX GOLD</div>
     <div class="sym">XAUUSD</div>
-    <div class="px" id="px">�</div>
+    <div class="px" id="px">-</div>
     <div class="live">LIVE</div><div class="mktchip" id="mkt"></div>
     <div class="sp"></div>
     <div class="tf" id="tfs">
@@ -146,34 +146,34 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   </div>
 
   <div class="band">
-    <div class="wait"><div class="v" id="verdict">�</div><div class="p" id="conf">waiting</div></div>
+    <div class="wait"><div class="v" id="verdict">-</div><div class="p" id="conf">waiting</div></div>
 
     <div class="lv">
-      <div class="lvi"><div class="lh">ENTRY LOW</div><div class="lvv" id="eLow" style="color:var(--gold)">�</div>
+      <div class="lvi"><div class="lh">ENTRY LOW</div><div class="lvv" id="eLow" style="color:var(--gold)">-</div>
         <button class="cp" data-c="eLow">COPY</button></div>
-      <div class="lvi"><div class="lh">ENTRY HIGH</div><div class="lvv" id="eHigh" style="color:var(--gold)">�</div>
+      <div class="lvi"><div class="lh">ENTRY HIGH</div><div class="lvv" id="eHigh" style="color:var(--gold)">-</div>
         <button class="cp" data-c="eHigh">COPY</button></div>
-      <div class="lvi"><div class="lh">STOP LOSS</div><div class="lvv" id="sl" style="color:var(--red)">�</div>
+      <div class="lvi"><div class="lh">STOP LOSS</div><div class="lvv" id="sl" style="color:var(--red)">-</div>
         <button class="cp" data-c="sl">COPY</button></div>
-      <div class="lvi"><div class="lh">TP 1</div><div class="lvv" id="tp1" style="color:var(--grn)">�</div>
+      <div class="lvi"><div class="lh">TP 1</div><div class="lvv" id="tp1" style="color:var(--grn)">-</div>
         <button class="cp" data-c="tp1">COPY</button></div>
-      <div class="lfoot"><span>expires <b id="exp">�</b></span><span>R:R <b id="rr">�</b></span></div>
+      <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span></div>
     </div>
 
     <div class="big">
-      <div><div class="bh">MACRO BIAS � H1</div><p class="bp" id="macro">�</p></div>
-      <div><div class="bh">TRIGGER � M15</div><p class="bp" id="trig">�</p></div>
+      <div><div class="bh">MACRO BIAS - H1</div><p class="bp" id="macro">-</p></div>
+      <div><div class="bh">TRIGGER - M15</div><p class="bp" id="trig">-</p></div>
     </div>
 
     <div class="small">
-      <div><div class="bh">INVALIDATION</div><p class="bp" id="inv">�</p></div>
-      <div><div class="bh">SOURCE</div><p class="bp" id="src" style="color:#5b6879">�</p></div>
+      <div><div class="bh">INVALIDATION</div><p class="bp" id="inv">-</p></div>
+      <div><div class="bh">SOURCE</div><p class="bp" id="src" style="color:#5b6879">-</p></div>
     </div>
 
     <div class="clock">
-      <div class="dt"><span class="m" id="cMon">�</span><span class="d" id="cDay">�</span></div>
-      <div class="cd" id="cDow">�</div>
-      <div class="ct" id="cTime">�</div>
+      <div class="dt"><span class="m" id="cMon">-</span><span class="d" id="cDay">-</span></div>
+      <div class="cd" id="cDow">-</div>
+      <div class="ct" id="cTime">-</div>
       <div class="tz">UTC+7</div>
     </div>
   </div>
@@ -182,25 +182,25 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 
   <div class="mid">
     <div class="news">
-      <div class="nh">NEWS � USD</div>
-      <div class="st" id="nst"><i></i>�</div>
+      <div class="nh">NEWS - USD</div>
+      <div class="st" id="nst"><i></i>-</div>
       <div id="nlist" style="display:contents"></div>
     </div>
 
     <div class="chart">
       <div class="warn" id="warn"></div>
-      <div class="chead"><span class="s2" id="chsym">XAUUSD � M15</span>
+      <div class="chead"><span class="s2" id="chsym">XAUUSD - M15</span>
         <span style="margin-left:auto;color:var(--grn)">LIVE</span></div>
       <div id="chart"></div>
     </div>
   </div>
 
   <div class="ft">
-    <div class="it"><span class="dot"></span><b>tokens</b> <span id="tok">�</span></div>
+    <div class="it"><span class="dot"></span><b>tokens</b> <span id="tok">-</span></div>
     <div class="sep"></div>
-    <div class="it"><b>model</b> <span class="mono" id="mdl">�</span></div>
+    <div class="it"><b>model</b> <span class="mono" id="mdl">-</span></div>
     <div class="sep"></div>
-    <div class="it"><b>latency</b> <span id="lat">�</span></div>
+    <div class="it"><b>latency</b> <span id="lat">-</span></div>
   </div>
 </div>
 
@@ -209,7 +209,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   var $ = function(id){ return document.getElementById(id); };
   var SYM='XAUUSD', tf='M15', candles=[], lvRefs=[], t0=0;
 
-  function fmt(v,d){ if(v==null||!isFinite(v)||v<=0) return '�';
+  function fmt(v,d){ if(v==null||!isFinite(v)||v<=0) return '-';
     return Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
   function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){
     return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
@@ -253,7 +253,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   }
 
   function loadChart(){
-    $('chsym').textContent = SYM+' � '+tf;
+    $('chsym').textContent = SYM+' - '+tf;
     fetch('/api/chart?symbol='+SYM+'&tf='+tf).then(function(r){return r.json();})
       .then(function(j){ var d=norm(j); if(!d) return;
         candles=d; series.setData(d); chart.timeScale().fitContent(); })
@@ -290,7 +290,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     var ve=$('verdict'); ve.textContent=v;
     ve.className='v '+(v==='BUY'?'buy':v==='SELL'?'sell':'');
     $('conf').textContent=(s.confidence!=null?s.confidence+'%':'')+
-      ' � '+(s.engines_agree===false?'disagree':'agree');
+      ' - '+(s.engines_agree===false?'disagree':'agree');
 
     var e=s.entry;
     var lo=(e&&typeof e==='object')?e.low:(s.entry_low!=null?s.entry_low:e);
@@ -306,14 +306,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('tp1').textContent=fmt(tp1,dec);
 
     if(s.valid_until){ try{ $('exp').textContent=new Date(s.valid_until).toTimeString().slice(0,5); }catch(e2){} }
-    $('rr').textContent=(s.rr_tp1!=null)?'1:'+s.rr_tp1:'�';
+    $('rr').textContent=(s.rr_tp1!=null)?'1:'+s.rr_tp1:'-';
 
-    var cap=(s.macro&&s.macro.stance)?s.macro.stance.charAt(0).toUpperCase()+s.macro.stance.slice(1):'�';
-    $('macro').innerHTML='<b>'+esc(cap)+' �</b> '+esc((s.macro&&s.macro.text)||'');
-    $('trig').textContent=s.rationale||'�';
-    $('inv').textContent=s.invalidation||'�';
-    $('src').textContent=(d.source||'live')+' � '+SYM+' � '+tf+' � '+
-      (s.valid_until?new Date(s.valid_until).toTimeString().slice(0,5):'�');
+    var cap=(s.macro&&s.macro.stance)?s.macro.stance.charAt(0).toUpperCase()+s.macro.stance.slice(1):'-';
+    $('macro').innerHTML='<b>'+esc(cap)+' -</b> '+esc((s.macro&&s.macro.text)||'');
+    $('trig').textContent=s.rationale||'-';
+    $('inv').textContent=s.invalidation||'-';
+    $('src').textContent=(d.source||'live')+' - '+SYM+' - '+tf+' - '+
+      (s.valid_until?new Date(s.valid_until).toTimeString().slice(0,5):'-');
 
     var ref=Number(d.price)||lo;
     function ok(x){ return isFinite(x)&&x>0&&ref>0&&Math.abs(x-ref)/ref<0.05; }
@@ -331,13 +331,13 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     var tin=(u.input_tokens!=null)?u.input_tokens:u.inputTokens;
     var tout=(u.output_tokens!=null)?u.output_tokens:u.outputTokens;
     $('tok').textContent=(tin!=null||tout!=null)
-      ? (tin||0).toLocaleString()+' in � '+(tout||0).toLocaleString()+' out' : '�';
-    $('mdl').textContent=d.model||s.model||'�';
-    $('lat').textContent=(t0?((Date.now()-t0)/1000).toFixed(1)+'s':'�');
+      ? (tin||0).toLocaleString()+' in - '+(tout||0).toLocaleString()+' out' : '-';
+    $('mdl').textContent=d.model||s.model||'-';
+    $('lat').textContent=(t0?((Date.now()-t0)/1000).toFixed(1)+'s':'-');
   }
 
   function run(){
-    var b=$('go'); b.disabled=true; b.textContent='Analyzing�';
+    var b=$('go'); b.disabled=true; b.textContent='Analyzing-';
     $('err').classList.remove('on'); t0=Date.now();
     var tk=setInterval(function(){ b.textContent='Analyzing '+((Date.now()-t0)/1000).toFixed(0)+'s'; },500);
     fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json','x-access-key':(localStorage.getItem('pujix_key')||'')},
@@ -355,7 +355,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     btn.onclick=function(){
       var id=btn.getAttribute('data-c');
       var txt=($(id)&&$(id).textContent||'').replace(/,/g,'').trim();
-      if(!txt||txt==='�') return;
+      if(!txt||txt==='-') return;
       try{ navigator.clipboard.writeText(txt); }catch(e){}
       btn.classList.add('ok'); btn.textContent='COPIED';
       setTimeout(function(){ btn.classList.remove('ok'); btn.textContent='COPY'; },1000);
@@ -367,7 +367,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     fetch('/api/news').then(function(r){return r.json();}).then(function(d){
       var st=$('nst');
       st.className='st'+(d.level==='high'?' danger':d.level==='medium'?' warn':'');
-      st.innerHTML='<i></i>'+(d.label||'�');
+      st.innerHTML='<i></i>'+(d.label||'-');
       var list=$('nlist');
       if(!d.events||!d.events.length){ list.innerHTML='<div class="ev"><div class="t" style="color:#5b6879">'+
         esc(d.note||'no events')+'</div></div>'; return; }
@@ -410,7 +410,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     };
   });
 
-  /* boot � NO auto analyze */
+  /* boot - NO auto analyze */
   function resize(){ chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight}); }
   window.addEventListener('resize',function(){ setTimeout(resize,150); });
   if(window.ResizeObserver){ new ResizeObserver(function(){ resize(); }).observe($('chart')); }
@@ -418,7 +418,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   resize(); loadChart(); pollNews(); pollQuality(); pollPrice();
   setTimeout(resize,300);
   var SIG=null;
-  function freshTick(){ var el=$('fresh'); if(!el||!SIG) return; var age=Math.round((Date.now()-SIG.at)/1000); fetch('/api/price').then(function(r){return r.json();}).then(function(j){ var p=Number(j&&j.price); if(!isFinite(p)||!SIG.mid){ el.textContent='generated '+age+'s ago'; return; } var d=p-SIG.mid, ad=Math.abs(d), tol=(SIG.atr||2)*0.5, st, col; if(ad<=tol*0.4){st='IN ZONE';col='var(--grn)';} else if(ad<=tol){st='NEAR';col='var(--gold)';} else {st='STALE - re-analyze';col='var(--red)';} el.innerHTML='generated '+age+'s ago � '+(d>=0?'+':'')+d.toFixed(2)+' from entry � <b style="color:'+col+'">'+st+'</b>'; }).catch(function(){ el.textContent='generated '+age+'s ago'; }); }
+  function freshTick(){ var el=$('fresh'); if(!el||!SIG) return; var age=Math.round((Date.now()-SIG.at)/1000); fetch('/api/price').then(function(r){return r.json();}).then(function(j){ var p=Number(j&&j.price); if(!isFinite(p)||!SIG.mid){ el.textContent='generated '+age+'s ago'; return; } var d=p-SIG.mid, ad=Math.abs(d), tol=(SIG.atr||2)*0.5, st, col; if(ad<=tol*0.4){st='IN ZONE';col='var(--grn)';} else if(ad<=tol){st='NEAR';col='var(--gold)';} else {st='STALE - re-analyze';col='var(--red)';} el.innerHTML='generated '+age+'s ago - '+(d>=0?'+':'')+d.toFixed(2)+' from entry - <b style="color:'+col+'">'+st+'</b>'; }).catch(function(){ el.textContent='generated '+age+'s ago'; }); }
   setInterval(freshTick, 5000);
   function refreshChart(){
   fetch('/api/chart?symbol=' + SYM + '&tf=' + tf + '&n=3').then(function(r){ return r.json(); }).then(function(j){
