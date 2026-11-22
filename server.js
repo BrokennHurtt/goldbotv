@@ -138,6 +138,7 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     } catch (e) { return send(res, 404, { error: 'scanner.html missing' }); }
   }
   if (pathname.indexOf('/api/scanner') === 0) { return require('./lib/scanner-api').handle(req, res, pathname, null, send, checkKey); }
+  if (pathname === '/api/cal') { try { return send(res, 200, await require('./lib/cal').get()); } catch (e) { return send(res, 200, { items: [], note: e.message }); } }
   if (pathname.indexOf('/api/scalp') === 0) { return require('./lib/scalp-route').handle(req, res, pathname, null, send, checkKey).catch(function (e) { try { send(res, 500, { error: 'scalp: ' + e.message }); } catch (x) {} }); }
   if (pathname === '/api/auth') { const _k = await checkKey(req.headers['x-access-key']); return send(res, 200, _k ? { ok: true, plan: _k.plan, exp: _k.expires_at } : { ok: false }); }
     if ((pathname === '/api/analyze' || pathname === '/api/analyze-photo') && !(await checkKey(req.headers['x-access-key']))) return send(res, 401, { error: 'key required' });
