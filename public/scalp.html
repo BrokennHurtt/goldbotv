@@ -53,6 +53,7 @@ main{max-width:760px;margin:0 auto;padding:16px;display:grid;gap:14px}
   <section class="card" id="out" style="display:none">
     <div class="verdict"><span class="v" id="v">-</span><span class="conf" id="c">-</span></div>
     <div class="price" id="p">-</div>
+    <div class="price" id="drift" style="display:none"></div>
     <div class="lv">
       <div><span>ENTRY</span><b id="e">-</b></div>
       <div><span>STOP</span><b id="s">-</b></div>
@@ -106,6 +107,17 @@ function render(j){
   $('ra').textContent = s.rationale || '-';
   $('inv').textContent = s.invalidation || '-';
   $('out').style.display = 'block';
+  var atr = Number(j.atr) || 0;
+  fetch('/api/price?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(p){
+    var now = Number(p && p.price);
+    if (!isFinite(now) || !now) return;
+    var d = now - Number(j.price);
+    var lim = atr ? atr * 0.5 : 0.6;
+    var el2 = $('drift');
+    el2.textContent = 'Live now ' + now + '   ' + (d >= 0 ? '+' : '') + d.toFixed(2) + (Math.abs(d) > lim ? '   PRICE MOVED - re-analyze' : '   within tolerance');
+    el2.style.color = Math.abs(d) > lim ? '#ff5a5a' : '#5b6879';
+    el2.style.display = 'block';
+  }).catch(function(){});
 }
 async function run(){
   if (!KEY) { showKey(); return; }
