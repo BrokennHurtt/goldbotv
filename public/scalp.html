@@ -127,7 +127,8 @@ async function run(){
     var s1 = await fetch('/api/scalp/start?t=' + Date.now(), { cache: 'no-store', headers: { 'x-access-key': KEY } });
     if (s1.status === 401) { showKey(); throw new Error('key required'); }
     var t1 = await s1.text();
-    var j1 = t1 ? JSON.parse(t1) : {};
+    var j1 = {};
+    try { j1 = t1 ? JSON.parse(t1) : {}; } catch (e1) { throw new Error('server busy, please retry'); }
     if (!j1.id) throw new Error(j1.error || 'start failed');
     var id = j1.id;
     var out = null;
@@ -135,7 +136,8 @@ async function run(){
       await new Promise(function(r){ setTimeout(r, 3000); });
       var s2 = await fetch('/api/scalp/result?t=' + Date.now() + '&id=' + encodeURIComponent(id), { cache: 'no-store', headers: { 'x-access-key': KEY } });
       var t2 = await s2.text();
-      var j2 = t2 ? JSON.parse(t2) : {};
+      var j2 = {};
+      try { j2 = t2 ? JSON.parse(t2) : {}; } catch (e2) { throw new Error('server busy, please retry'); }
       if (j2.status === 'done') { out = j2.data; break; }
       if (j2.status === 'error') throw new Error(j2.error || 'analysis failed');
       if (j2.status === 'missing') throw new Error('job lost, retry');
