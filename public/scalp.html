@@ -89,31 +89,47 @@ function $(id){ return document.getElementById(id); }
 function toast(m){ var t = $('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function(){ t.classList.remove('show'); }, 3500); }
 function showKey(){ $('keybox').classList.remove('hidden'); }
 function fmt(v){ var n = Number(v); return (!isFinite(n) || n === 0) ? '-' : String(v); }
+function render(j){
+  var s = j.signal || {};
+  var v = String(s.verdict || '').toUpperCase();
+  var el = $('v');
+  el.textContent = v || '-';
+  el.className = 'v ' + (v === 'BUY' ? 'buy' : v === 'SELL' ? 'sell' : 'wait');
+  $('c').textContent = (s.confidence != null ? s.confidence + '%' : '-');
+  $('p').textContent = (j.symbol || 'XAUUSD') + '  ' + (j.price != null ? j.price : '-') + '  ' + (j.timeframe || 'M5');
+  var en = s.entry || {};
+  $('e').textContent = (en.low && en.high) ? (en.low + ' - ' + en.high) : '-';
+  $('s').textContent = fmt(s.stop_loss);
+  $('t').textContent = fmt(s.tp1);
+  $('rr').textContent = (s.rr_tp1 ? '1:' + s.rr_tp1 : '-');
+  $('m').textContent = (s.macro && s.macro.text) ? s.macro.text : '-';
+  $('ra').textContent = s.rationale || '-';
+  $('inv').textContent = s.invalidation || '-';
+  $('out').style.display = 'block';
+}
 async function run(){
   if (!KEY) { showKey(); return; }
   var b = $('run');
   b.disabled = true; b.textContent = 'ANALYZING...';
   try {
-    var r = await fetch('/api/scalp', { headers: { 'x-access-key': KEY } });
-    if (r.status === 401) { showKey(); throw new Error('key required'); }
-    var j = await r.json();
-    if (j.error) throw new Error(j.error);
-    var s = j.signal || {};
-    var v = String(s.verdict || '').toUpperCase();
-    var el = $('v');
-    el.textContent = v || '-';
-    el.className = 'v ' + (v === 'BUY' ? 'buy' : v === 'SELL' ? 'sell' : 'wait');
-    $('c').textContent = (s.confidence != null ? s.confidence + '%' : '-');
-    $('p').textContent = (j.symbol || 'XAUUSD') + '  ' + (j.price != null ? j.price : '-') + '  ' + (j.timeframe || 'M5');
-    var en = s.entry || {};
-    $('e').textContent = (en.low && en.high) ? (en.low + ' - ' + en.high) : '-';
-    $('s').textContent = fmt(s.stop_loss);
-    $('t').textContent = fmt(s.tp1);
-    $('rr').textContent = (s.rr_tp1 ? '1:' + s.rr_tp1 : '-');
-    $('m').textContent = (s.macro && s.macro.text) ? s.macro.text : '-';
-    $('ra').textContent = s.rationale || '-';
-    $('inv').textContent = s.invalidation || '-';
-    $('out').style.display = 'block';
+    var s1 = await fetch('/api/scalp/start', { headers: { 'x-access-key': KEY } });
+    if (s1.status === 401) { showKey(); throw new Error('key required'); }
+    var t1 = await s1.text();
+    var j1 = t1 ? JSON.parse(t1) : {};
+    if (!j1.id) throw new Error(j1.error || 'start failed');
+    var id = j1.id;
+    var out = null;
+    for (var i = 0; i < 60; i++) {
+      await new Promise(function(r){ setTimeout(r, 3000); });
+      var s2 = await fetch('/api/scalp/result?id=' + encodeURIComponent(id), { headers: { 'x-access-key': KEY } });
+      var t2 = await s2.text();
+      var j2 = t2 ? JSON.parse(t2) : {};
+      if (j2.status === 'done') { out = j2.data; break; }
+      if (j2.status === 'error') throw new Error(j2.error || 'analysis failed');
+      if (j2.status === 'missing') throw new Error('job lost, retry');
+    }
+    if (!out) throw new Error('timeout, retry');
+    render(out);
   } catch (e) {
     toast(e.message);
   }
