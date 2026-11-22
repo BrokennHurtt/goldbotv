@@ -112,7 +112,7 @@ async function run(){
   var b = $('run');
   b.disabled = true; b.textContent = 'ANALYZING...';
   try {
-    var s1 = await fetch('/api/scalp/start', { headers: { 'x-access-key': KEY } });
+    var s1 = await fetch('/api/scalp/start?t=' + Date.now(), { cache: 'no-store', headers: { 'x-access-key': KEY } });
     if (s1.status === 401) { showKey(); throw new Error('key required'); }
     var t1 = await s1.text();
     var j1 = t1 ? JSON.parse(t1) : {};
@@ -121,7 +121,7 @@ async function run(){
     var out = null;
     for (var i = 0; i < 60; i++) {
       await new Promise(function(r){ setTimeout(r, 3000); });
-      var s2 = await fetch('/api/scalp/result?id=' + encodeURIComponent(id), { headers: { 'x-access-key': KEY } });
+      var s2 = await fetch('/api/scalp/result?t=' + Date.now() + '&id=' + encodeURIComponent(id), { cache: 'no-store', headers: { 'x-access-key': KEY } });
       var t2 = await s2.text();
       var j2 = t2 ? JSON.parse(t2) : {};
       if (j2.status === 'done') { out = j2.data; break; }
