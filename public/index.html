@@ -428,7 +428,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     try { candles = d; series.setData(d); if (r) series.timeScale().setVisibleLogicalRange(r); } catch (e1) {}
   }).catch(function(){});
 }
-setInterval(refreshChart,15000);setInterval(pollNews,60000); setInterval(pollQuality,30000); setInterval(pollPrice,15000);
+setInterval(refreshChart,2000);setInterval(pollNews,60000); setInterval(pollQuality,30000); setInterval(pollPrice,1000);
 })();
 </script>
 <style id="mobile-only">
