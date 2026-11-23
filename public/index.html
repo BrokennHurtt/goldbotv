@@ -129,7 +129,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   #chart{min-height:300px}
 }
 </style>
-<style id="mobtabs">@media(max-width:640px){a[href="/scanner.html"],a[href="/scalp.html"]{font-size:10px!important;padding:5px 8px!important;letter-spacing:.03em!important;min-width:0!important}}</style><style>.plain{margin:8px 0 12px;padding:10px 12px;border:1px solid #2a3442;border-radius:10px;background:#0b0f14;font-size:13px;line-height:1.5;color:#dfe7f1}</style>
+<style id="mobtabs">@media(max-width:640px){a[href="/scanner.html"],a[href="/scalp.html"]{font-size:10px!important;padding:5px 8px!important;letter-spacing:.03em!important;min-width:0!important}}</style><style>.plain{margin:12px 0;padding:12px 14px;border-radius:10px;background:#141a22;border:1px solid #24303d;color:#c8d3de;font-size:14px;line-height:1.6}.plain.p-buy{border-left:3px solid #1f9d63}.plain.p-sell{border-left:3px solid #c9453f}.plain.p-wait{border-left:3px solid #b98a2a}</style>
 </head>
 <body>
 <div class="app">
@@ -662,19 +662,23 @@ document.querySelectorAll('.bh').forEach(function(h){
 })();
 </script>
 <script>
-function plainBox(s){
-  var err = document.getElementById('err');
-  if (!err || !err.parentNode) return;
-  var box = document.getElementById('plain');
-  if (!box) { box = document.createElement('div'); box.id = 'plain'; box.className = 'plain'; err.parentNode.insertBefore(box, err.nextSibling); }
-  var v = String(s.verdict || '').toUpperCase();
-  var nums = (String(s.rationale || '') + ' ' + String(s.invalidation || '')).match(/\d+\.\d+/g) || [];
-  var a = nums[0] || null, b = nums[1] || null;
-  var t = '';
-  if (v === 'BUY') t = 'You can buy near ' + (s.entry_low ? Number(s.entry_low).toFixed(2) : (a || 'the level')) + '. Stop if price goes below ' + (Number(s.stop_loss) ? s.stop_loss : (b || 'the level')) + '.';
-  else if (v === 'SELL') t = 'You can sell near ' + (s.entry_low ? Number(s.entry_low).toFixed(2) : (a || 'the level')) + '. Stop if price goes above ' + (Number(s.stop_loss) ? s.stop_loss : (b || 'the level')) + '.';
-  else t = 'Not yet. Wait until price goes above ' + (a || 'the level') + ' or below ' + (b || 'the level') + ', then analyze again.';
-  box.textContent = t;
+function plainBox(o){
+ try{
+  if(!o) return '';
+  var sig=o.signal||o;
+  var s=String(sig.signal||sig.dir||sig.action||(typeof sig==='string'?sig:'')).toUpperCase();
+  if(s.indexOf('BUY')>-1) s='BUY'; else if(s.indexOf('SELL')>-1) s='SELL'; else if(s.indexOf('WAIT')>-1) s='WAIT'; else return '';
+  var r=String(sig.reason||sig.why||sig.note||o.reason||'').trim();
+  r=r.replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').replace(/[`*_#>]/g,'').trim();
+  if(r.length>300) r=r.slice(0,297).replace(/[ ,;]$/,'')+'...';
+  var e=Number(sig.entry||0)||0;
+  var head='';
+  if(s==='BUY') head='Plan: buy limit near '+(e?e.toFixed(2):'the pullback level')+'. ';
+  if(s==='SELL') head='Plan: sell limit near '+(e?e.toFixed(2):'the rally level')+'. ';
+  if(!r){ if(s==='WAIT') r='Chart is unclear right now. Wait for a cleaner setup, then analyze again.'; else r='Setup found. Wait for price to reach the entry level before taking it.'; }
+  var cls=s==='BUY'?'p-buy':(s==='SELL'?'p-sell':'p-wait');
+  return '<div class="plain '+cls+'">'+head+r+'</div>';
+ }catch(_){ return ''; }
 }
 </script>
 </body>
