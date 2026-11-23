@@ -13,4 +13,4 @@ COPY . .
 ENV PORT=10000
 EXPOSE 10000
 
-CMD ["sh","-c","printenv | grep -E '^(FABLE_|EXN_|ANTHROPIC_)' > .env; PYTHONUNBUFFERED=1 python3 -m uvicorn bridge:app --host 127.0.0.1 --port 5001 > /tmp/bridge.log 2>&1 & node server.js"]
+CMD ["sh","-c","printenv | grep -E '^(FABLE_|EXN_|ANTHROPIC_)' > .env; PYTHONUNBUFFERED=1 python3 -m uvicorn bridge:app --host 127.0.0.1 --port 5001 > /tmp/bridge.log 2>&1 & node --max-old-space-size=360 server.js"]
