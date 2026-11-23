@@ -95,7 +95,7 @@ ENTRY
 STOP LOSS
 - SELL: above the named M15 swing high. BUY: below the named M15 swing low.
 - Distance from entry midpoint must be between 0.5 and 1.5 x ATR14.
-- Closer than 0.5: return WAIT. Further than 1.5: keep the swing stop and note reduced size in rationale.
+- Closer than 0.5: widen the stop. Further than 1.5: keep the swing stop and note reduced size in rationale.
 
 TAKE PROFIT
 - risk = absolute difference between entry midpoint and stop_loss.
@@ -569,5 +569,6 @@ DIRECTION RULE (highest priority, overrides everything above):
   SELL -> entry = sell limit at the nearest rally resistance above current price.
 - Always fill stop_loss, tp1, tp2 and risk_reward so the plan is complete.
 - In reason write 1-2 short plain sentences: the direction, why, and what price must do first. No technical jargon.
+- If macro stance is bullish or bearish you may NOT return WAIT unless the last 3 M15 candles all sit inside one small range. In that case pick the stance direction and put the limit at the range edge.
 - Only use confidence below 40 when you are close to calling WAIT.
 `;
