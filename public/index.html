@@ -645,5 +645,20 @@ document.querySelectorAll('.bh').forEach(function(h){
 
 
 <script src="/keypaste.js"></script>
+<script>
+(function(){
+  var f = window.fetch;
+  window.fetch = function(u, o){
+    var isA = String(u).indexOf('/api/analyze') > -1;
+    return f.apply(this, arguments).then(function(r){
+      if (isA && r.status >= 500) throw new Error('AI busy, please retry');
+      return r;
+    }, function(err){
+      if (isA) throw new Error('AI busy, please retry');
+      throw err;
+    });
+  };
+})();
+</script>
 </body>
 </html>
