@@ -111,7 +111,7 @@ for (var i = 0; i < runs.length; i++) {
       if (j.ok) {
         var r = j.result;
         toast(f + ': ' + (r.why ? ('skipped - ' + r.why) : (r.sent ? 'sent' : 'card ' + r.bytes + ' bytes')));
-      } else { toast(f + ': ' + (j.error || 'error')); }
+      } else { var _e=String(j.error||'error');if(/http 5|502|503|504|500|unexpected token|failed to fetch|aborted|busy|network/i.test(_e))_e='AI busy, please retry';toast(f + ': ' + _e); }
     } catch (e) { toast(e.message); }
     b.disabled = false; b.textContent = old;
     refresh();
@@ -125,7 +125,7 @@ $('keySave').onclick = function(){
   $('keybox').classList.add('hidden');
   refresh();
 };
-if (!KEY) showKey();
+/* open mode */
 refresh();
 setInterval(refresh, 10000);
 </script>

@@ -113,7 +113,7 @@ async function run(){
     render(out);
     setPill('DONE', '');
   } catch (e) {
-    toast(e.message);
+    var _m=String(e.message||'');if(/http 5|502|503|504|500|unexpected token|failed to fetch|aborted|busy|network/i.test(_m))_m='AI busy, please retry';toast(_m);
     setPill('IDLE', '');
   }
   b.disabled = false; b.textContent = 'ANALYZE SCALP';
@@ -126,7 +126,7 @@ $('keySave').onclick = function(){
   KEY = v;
   $('keybox').classList.add('hidden');
 };
-if (!KEY) showKey();
+/* open mode */
 </script>
 <script src="/keypaste.js"></script>
 </body>

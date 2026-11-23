@@ -31,6 +31,7 @@ async function sbGet(path) {
   return t ? JSON.parse(t) : [];
 }
 async function checkKey(code) {
+  /* OPEN_MODE: bypass */ return { ok: true, plan: 'open', expires_at: '2099-01-01T00:00:00Z' };
   if (!code || !SB_URL || !SB_KEY) return null;
   try {
     const rows = await sbGet('access_keys?code=eq.' + encodeURIComponent(String(code).trim()) + '&select=code,plan,expires_at');
