@@ -421,7 +421,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   function freshTick(){ var el=$('fresh'); if(!el||!SIG) return; var age=Math.round((Date.now()-SIG.at)/1000); fetch('/api/price').then(function(r){return r.json();}).then(function(j){ var p=Number(j&&j.price); if(!isFinite(p)||!SIG.mid){ el.textContent='generated '+age+'s ago'; return; } var d=p-SIG.mid, ad=Math.abs(d), tol=(SIG.atr||2)*0.5, st, col; if(ad<=tol*0.4){st='IN ZONE';col='var(--grn)';} else if(ad<=tol){st='NEAR';col='var(--gold)';} else {st='STALE - re-analyze';col='var(--red)';} el.innerHTML='generated '+age+'s ago - '+(d>=0?'+':'')+d.toFixed(2)+' from entry - <b style="color:'+col+'">'+st+'</b>'; }).catch(function(){ el.textContent='generated '+age+'s ago'; }); }
   setInterval(freshTick, 5000);
   function refreshChart(){
-  fetch('/api/chart?symbol=' + SYM + '&tf=' + tf + '&n=300').then(function(r){ return r.json(); }).then(function(j){
+  fetch('/api/chart?symbol=' + SYM + '&tf=' + tf + '&n=100').then(function(r){ return r.json(); }).then(function(j){
     var d = norm(j); if (!d || !d.length) return;
     var r = null;
     try { r = series.timeScale().getVisibleLogicalRange(); } catch (e0) {}
