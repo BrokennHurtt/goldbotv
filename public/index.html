@@ -335,7 +335,9 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     if(ok(sl)) lv.push({p:sl,c:'#ef5f6d',t:'SL'});
     if(ok(tp1)) lv.push({p:tp1,c:'#3ddc84',t:'TP1'});
     if(ok(tp2)) lv.push({p:tp2,c:'#3ddc84',t:'TP2'});
-    drawLevels(lv);
+      if (d.op) lv.push({p:Number(d.op),c:'#e6eef5',t:'OP'});
+  if (d.mlp) lv.push({p:Number(d.mlp),c:'#b98a2a',t:'MLP'});
+drawLevels(lv);
 
     if(d.price){ $('px').textContent=fmt(Number(d.price),dec); var _pm=$('pxm'); if(_pm) _pm.textContent=fmt(Number(d.price),dec); }
 
