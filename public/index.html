@@ -666,14 +666,17 @@ document.querySelectorAll('.bh').forEach(function(h){
 function plainBox(o){
  try{
   if(!o) return '';
-  var sig=o.signal||o;
-  var v=String(sig.verdict||sig.signal||'').toUpperCase();
+  var S=(o.signal&&typeof o.signal==='object')?o.signal:o;
+  var v=String(S.verdict||S.signal||o.signal||o.verdict||'').toUpperCase();
   if(!v) return '';
-  var st=String((sig.macro&&sig.macro.stance)||'').toLowerCase();
-  var conf=Number(sig.confidence||0)||0;
-  var e=sig.entry||{};
+  var macro=S.macro||o.macro||{};
+  var st=String(macro.stance||'').toLowerCase();
+  var conf=Number(S.confidence||o.confidence||0)||0;
+  var e=S.entry||o.entry||{};
   var lo=Number(e.low||0)||0, hi=Number(e.high||0)||0;
-  var sl=Number(sig.stop_loss||0)||0, t1=Number(sig.tp1||0)||0, t2=Number(sig.tp2||0)||0;
+  var sl=Number(S.stop_loss||o.stop_loss||0)||0;
+  var t1=Number(S.tp1||o.tp1||0)||0;
+  var t2=Number(S.tp2||o.tp2||0)||0;
   var f=function(n){ return n?n.toFixed(2):'-'; };
   var why='', plan='';
   if(v.indexOf('BUY')>-1){
@@ -686,7 +689,7 @@ function plainBox(o){
     why='No clear direction right now.';
     plan='Wait for a cleaner setup, then analyze again.';
   }
-  var r=String(sig.rationale||sig.reason||'').trim();
+  var r=String(S.rationale||o.rationale||S.reason||o.reason||'').trim();
   r=r.replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').trim();
   if(r.length>220) r=r.slice(0,217)+'...';
   var cls=v.indexOf('BUY')>-1?'p-buy':(v.indexOf('SELL')>-1?'p-sell':'p-wait');
