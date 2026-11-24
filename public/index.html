@@ -183,7 +183,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   <div class="err" id="err"></div>
 
   <div class="mid">
-    <div class="news">
+    <div id="plainBox"></div>
+<div class="news">
       <div class="nh">NEWS - USD</div>
       <div class="st" id="nst"><i></i>-</div>
       <div id="nlist" style="display:contents"></div>
@@ -665,10 +666,11 @@ document.querySelectorAll('.bh').forEach(function(h){
 <script>
 function plainBox(o){
  try{
-  if(!o) return '';
+  var host=document.getElementById('plainBox');
+  if(!host) return '';
+  if(!o){ host.innerHTML=''; return ''; }
   var S=(o.signal&&typeof o.signal==='object')?o.signal:o;
   var v=String(S.verdict||S.signal||o.signal||o.verdict||'').toUpperCase();
-  if(!v) return '';
   var macro=S.macro||o.macro||{};
   var st=String(macro.stance||'').toLowerCase();
   var conf=Number(S.confidence||o.confidence||0)||0;
@@ -693,11 +695,12 @@ function plainBox(o){
   r=r.replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').trim();
   if(r.length>220) r=r.slice(0,217)+'...';
   var cls=v.indexOf('BUY')>-1?'p-buy':(v.indexOf('SELL')>-1?'p-sell':'p-wait');
-  return '<div class="plain '+cls+'">'+
+  host.innerHTML='<div class="plain '+cls+'">'+
    '<div class="plain-h">WHY</div><div>'+why+'</div>'+
    '<div class="plain-h">WHAT TO DO</div><div>'+plan+'</div>'+
    (r?'<div class="plain-t">Technical: '+r+'</div>':'')+
    '</div>';
+  return host.innerHTML;
  }catch(_){ return ''; }
 }
 </script>
