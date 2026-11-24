@@ -306,7 +306,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('eLow').textContent=fmt(lo,dec);
     $('eHigh').textContent=fmt(hi,dec);
     $('sl').textContent=fmt(sl,dec);
-    $('tp1').textContent=fmt(tp1,dec);
+    tp1=fixTp1(tp1,lo,hi,sl,s);$('tp1').textContent=fmt(tp1,dec);
 
     if(s.valid_until){ try{ $('exp').textContent=new Date(s.valid_until).toTimeString().slice(0,5); }catch(e2){} }
     var _e={low:lo,high:hi};var _m=(Number(_e.low)+Number(_e.high))/2;var _k=Math.abs(_m-Number(sl));var _w=Math.abs(Number(tp1)-_m);$('rr').textContent=(_k>0&&_w>0)?'1:'+(_w/_k).toFixed(2):'-';
