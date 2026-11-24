@@ -664,45 +664,7 @@ document.querySelectorAll('.bh').forEach(function(h){
 })();
 </script>
 <script>
-function plainBox(o){
- try{
-  var host=document.getElementById('plainBox');
-  if(!host) return '';
-  if(!o){ host.innerHTML=''; return ''; }
-  var S=(o.signal&&typeof o.signal==='object')?o.signal:o;
-  var v=String(S.verdict||S.signal||o.signal||o.verdict||'').toUpperCase();
-  var macro=S.macro||o.macro||{};
-  var st=String(macro.stance||'').toLowerCase();
-  var conf=Number(S.confidence||o.confidence||0)||0;
-  var e=S.entry||o.entry||{};
-  var lo=Number(e.low||0)||0, hi=Number(e.high||0)||0;
-  var sl=Number(S.stop_loss||o.stop_loss||0)||0;
-  var t1=Number(S.tp1||o.tp1||0)||0;
-  var t2=Number(S.tp2||o.tp2||0)||0;
-  var f=function(n){ return n?n.toFixed(2):'-'; };
-  var why='', plan='';
-  if(v.indexOf('BUY')>-1){
-    why='Direction is UP'+(st?' (H1 trend is '+st+')':'')+'.'+(conf?' Confidence '+conf+'%.':'');
-    plan='Wait for price to come down into '+f(lo)+' - '+f(hi)+', then BUY. Stop loss '+f(sl)+' if it goes wrong. First target '+f(t1)+', second target '+f(t2)+'.';
-  } else if(v.indexOf('SELL')>-1){
-    why='Direction is DOWN'+(st?' (H1 trend is '+st+')':'')+'.'+(conf?' Confidence '+conf+'%.':'');
-    plan='Wait for price to come up into '+f(lo)+' - '+f(hi)+', then SELL. Stop loss '+f(sl)+' if it goes wrong. First target '+f(t1)+', second target '+f(t2)+'.';
-  } else {
-    why='No clear direction right now.';
-    plan='Wait for a cleaner setup, then analyze again.';
-  }
-  var r=String(S.rationale||o.rationale||S.reason||o.reason||'').trim();
-  r=r.replace(/[\r\n\t]+/g,' ').replace(/\s{2,}/g,' ').trim();
-  if(r.length>220) r=r.slice(0,217)+'...';
-  var cls=v.indexOf('BUY')>-1?'p-buy':(v.indexOf('SELL')>-1?'p-sell':'p-wait');
-  host.innerHTML='<div class="plain '+cls+'">'+
-   '<div class="plain-h">WHY</div><div>'+why+'</div>'+
-   '<div class="plain-h">WHAT TO DO</div><div>'+plan+'</div>'+
-   (r?'<div class="plain-t">Technical: '+r+'</div>':'')+
-   '</div>';
-  return host.innerHTML;
- }catch(_){ return ''; }
-}
+function plainBox(o){try{if(!o)return'';var H=document.getElementById('pb');if(!H){H=document.createElement('div');H.id='pb';var R=document.querySelector('.rr'),C=R;while(C&&C.parentElement&&C.parentElement.tagName!=='BODY'&&C.parentElement.textContent.indexOf('MACRO BIAS')<0){C=C.parentElement;}(C||document.body).appendChild(H);}var S=(o.signal&&typeof o.signal==='object')?o.signal:o;var v=String(S.verdict||o.signal||o.verdict||'').toUpperCase();var m=S.macro||o.macro||{};var st=String(m.stance||'');var e=S.entry||o.entry||{};function f(n){return Number(n)?Number(n).toFixed(2):'-';}var sl=f(S.stop_loss||o.stop_loss),t1=f(S.tp1||o.tp1),t2=f(S.tp2||o.tp2),lo=f(e.low),hi=f(e.high);var t;if(v.indexOf('BUY')>-1){t='<div class="plain p-buy"><b>WHY:</b> Direction is UP'+(st?' (H1 trend '+st+')':'')+'.<br><b>WHAT TO DO:</b> Wait for price to drop into '+lo+' - '+hi+', then BUY. Stop '+sl+'. Targets '+t1+' and '+t2+'.</div>';}else if(v.indexOf('SELL')>-1){t='<div class="plain p-sell"><b>WHY:</b> Direction is DOWN'+(st?' (H1 trend '+st+')':'')+'.<br><b>WHAT TO DO:</b> Wait for price to rise into '+lo+' - '+hi+', then SELL. Stop '+sl+'. Targets '+t1+' and '+t2+'.</div>';}else{t='<div class="plain p-wait"><b>WHY:</b> No clear direction now.<br><b>WHAT TO DO:</b> Wait for a cleaner setup, then analyze again.</div>';}H.innerHTML=t;return t;}catch(x){return'';}}
 </script>
 <script src="/reason.js"></script>
 </body>
