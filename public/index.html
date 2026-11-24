@@ -309,7 +309,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('tp1').textContent=fmt(tp1,dec);
 
     if(s.valid_until){ try{ $('exp').textContent=new Date(s.valid_until).toTimeString().slice(0,5); }catch(e2){} }
-    $('rr').textContent=(s.rr_tp1!=null)?'1:'+s.rr_tp1:'-';
+    var _e=s.entry||{};var _m=(Number(_e.low)+Number(_e.high))/2;var _k=Math.abs(_m-Number(s.stop_loss));var _w=Math.abs(Number(s.tp1)-_m);$('rr').textContent=(_k>0&&_w>0)?'1:'+(_w/_k).toFixed(2):'-';
 
     var cap=(s.macro&&s.macro.stance)?s.macro.stance.charAt(0).toUpperCase()+s.macro.stance.slice(1):'-';
     $('macro').innerHTML='<b>'+esc(cap)+' -</b> '+esc((s.macro&&s.macro.text)||'');
