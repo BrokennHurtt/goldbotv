@@ -222,7 +222,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var SYM='XAUUSD', tf='M15', candles=[], lvRefs=[], t0=0;
-  window.__page={apply:function(d){apply(d);},sym:function(){return SYM;},tf:function(){return tf;},toast:function(m){try{toast(m);}catch(e){console.log(m);}}};
+  window.__page={apply:function(d){apply(d);},sym:function(){return SYM;},tf:function(){return tf;},toast:function(m){try{toast(m);}catch(e){console.log(m);}},chart:function(){return chart;}};
 
   function fmt(v,d){ if(v==null||!isFinite(v)||v<=0) return '-';
     return Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -792,6 +792,214 @@ document.addEventListener('DOMContentLoaded', function () {
   loadWR();
   setInterval(loadWR, 60000);
 });
+</script>
+<style>
+#mdet,#mnews{display:none;align-items:center;justify-content:space-between;
+  padding:10px 12px;font-size:11px;color:#7d8b9e;border-top:1px solid #141414;cursor:pointer}
+#mdet span:last-child,#mnews span:last-child{color:#4b5869;font-size:10px}
+
+@media (max-width:640px){
+  .tb{padding:8px 10px;gap:6px;flex-wrap:wrap}
+  .logo{font-size:11px;letter-spacing:.06em}
+  .sym{font-size:10px;padding:2px 6px}
+  .px{font-size:14px}
+  .live{font-size:8px;padding:1px 4px}
+  .mktchip{display:none}
+  .sp{display:none}
+  .tb .pill{font-size:10px;padding:5px 9px;flex:1 1 0;text-align:center}
+
+  .band{grid-template-columns:1fr!important}
+  .band>div{padding:10px 12px}
+  .wait{flex-direction:row;align-items:center;justify-content:flex-start;gap:10px}
+  .wait .v{font-size:16px}
+  .wait .p{font-size:10px;margin-left:auto;text-align:right}
+
+  .lv{grid-template-columns:1fr 1fr!important;gap:2px 12px}
+  .lvi{padding:7px 0;border-bottom:1px solid var(--line2)}
+  .cp{display:none!important}
+  .lvv{font-size:14px}
+  .lfoot{margin-top:6px;padding-top:6px;font-size:10px}
+
+  .clock{display:none!important}
+  .big,.small{display:none}
+  .big.on{display:grid}
+  .small.on{display:block}
+
+  .mid{grid-template-columns:1fr!important}
+  .news{display:none;flex-direction:column!important}
+  .news.on{display:flex}
+
+  .chart{height:46vh;min-height:260px;border-bottom:1px solid var(--line)}
+  .chead{flex-wrap:wrap;gap:6px;padding:8px 12px 6px}
+  .chead .tf b{font-size:9px;padding:3px 7px}
+
+  .ft{padding:6px 10px;gap:8px;font-size:8.5px}
+  .ft .it b{font-size:8.5px}
+
+  #mdet,#mnews{display:flex}
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var mq = window.matchMedia('(max-width: 640px)');
+  var band = document.querySelector('.band');
+  var chartEl = document.querySelector('.chart');
+  var mid = document.querySelector('.mid');
+  var news = document.querySelector('.news');
+  var big = document.querySelector('.band .big');
+  var small = document.querySelector('.band .small');
+
+  if (band && big && !document.getElementById('mdet')) {
+    var det = document.createElement('div');
+    det.id = 'mdet';
+    det.innerHTML = '<span>Details</span><span>show</span>';
+    band.insertBefore(det, big);
+    var open = false;
+    det.addEventListener('click', function () {
+      open = !open;
+      big.classList.toggle('on', open);
+      small.classList.toggle('on', open);
+      det.lastChild.textContent = open ? 'hide' : 'show';
+    });
+  }
+
+  if (mid && news && !document.getElementById('mnews')) {
+    var nt = document.createElement('div');
+    nt.id = 'mnews';
+    nt.innerHTML = '<span>News · USD</span><span>show</span>';
+    mid.insertBefore(nt, news);
+    var nopen = false;
+    nt.addEventListener('click', function () {
+      nopen = !nopen;
+      news.classList.toggle('on', nopen);
+      nt.lastChild.textContent = nopen ? 'hide' : 'show';
+    });
+  }
+
+  function resizeChart() {
+    try {
+      var c = window.__page && window.__page.chart && window.__page.chart();
+      var el = document.getElementById('chart');
+      if (c && el && el.clientWidth) c.resize(el.clientWidth, el.clientHeight);
+    } catch (e) {}
+  }
+
+  function layout() {
+    if (!band || !chartEl) return; var app=document.querySelector(".app"), tbEl=document.querySelector(".tb"), ftEl=document.querySelector(".ft"), errEl=document.querySelector(".err"); if (mq.matches) { if(tbEl) app.appendChild(tbEl); app.appendChild(chartEl); app.appendChild(band); if(mid) app.appendChild(mid); if(ftEl) app.appendChild(ftEl); } else { if(mid) mid.appendChild(chartEl); if(tbEl) app.appendChild(tbEl); app.appendChild(band); if(errEl) app.appendChild(errEl); if(mid) app.appendChild(mid); if(ftEl) app.appendChild(ftEl); } setTimeout(resizeChart,60); setTimeout(resizeChart,400); return;
+    if (mq.matches) {
+      if (band.previousElementSibling !== chartEl) band.parentNode.insertBefore(chartEl, band);
+    } else {
+      if (mid && chartEl.parentNode !== mid) mid.appendChild(chartEl);
+    }
+    setTimeout(resizeChart, 60);
+    setTimeout(resizeChart, 400);
+  }
+
+  layout();
+  if (mq.addEventListener) mq.addEventListener('change', layout);
+  window.addEventListener('resize', function () { setTimeout(resizeChart, 120); });
+
+  document.addEventListener('click', function (e) {
+    if (!mq.matches) return;
+    var t = e.target.closest ? e.target.closest('.lvv') : null;
+    if (!t) return;
+    var v = (t.textContent || '').trim();
+    if (!v || v === '-') return;
+    var old = t.style.color;
+    try { navigator.clipboard.writeText(v); } catch (err) {}
+    t.style.color = '#3ddc84';
+    setTimeout(function () { t.style.color = old; }, 400);
+  });
+});
+</script>
+<style>
+@media (max-width:640px){
+  .app{display:flex;flex-direction:column}
+
+  .tb{display:grid!important;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;padding:8px 10px;align-items:center}
+  .logo{grid-column:1/3;font-size:11px;white-space:nowrap}
+  .sym{grid-column:3/4;justify-self:start;font-size:10px;padding:2px 6px}
+  .px{grid-column:4/5;justify-self:end;font-size:14px}
+  .live{display:none}
+  .sp{display:none}
+  .mktchip{grid-column:1/5;font-size:9.5px;padding:3px 8px;display:flex;gap:6px;flex-wrap:wrap}
+  .tf{display:none}
+  .tb .pill{grid-column:span 1;font-size:10px;padding:7px 2px;text-align:center;white-space:nowrap;min-width:0}
+  .tb .ana{grid-column:1/5}
+
+  .mid{display:contents}
+  .tb{order:1}
+  .chart{order:2;height:42vh;min-height:240px;border-bottom:1px solid var(--line)}
+  .band{order:3;grid-template-columns:1fr!important}
+  #mdet{order:3}
+  #mnews{order:4}
+  .news{order:4}
+  .ft{order:5}
+}
+</style>
+<script>
+(function(){
+  function hook(){
+    var el = document.getElementById('chart');
+    if (!el || !window.ResizeObserver) return;
+    var t;
+    new ResizeObserver(function(){ clearTimeout(t); t = setTimeout(function(){
+      try {
+        var c = window.__page && window.__page.chart && window.__page.chart();
+        if (c && el.clientWidth) c.resize(el.clientWidth, el.clientHeight);
+      } catch (e) {}
+    }, 80); }).observe(el);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', hook);
+  else hook();
+})();
+</script>
+<style>
+@media (max-width:640px){
+  .tb a[href="/scanner.html"]{display:none!important}
+  .tb .ana{grid-column:span 1!important;font-size:10px;padding:7px 2px}
+  .tb .pill{border-radius:6px}
+  .tb,.chart,.band,.news,.ft,#mnews{order:0!important}
+}
+</style>
+<style>
+@media (max-width:640px){
+  .tb .pill{background:#0f151d!important;color:#9fb0c2!important;border:1px solid #1e2a38!important;font-weight:500}
+  .tb .pill.free{background:#0a1c28!important;color:#7fd0ff!important;border-color:#2f6f95!important}
+  .tb .ana{background:var(--gold)!important;color:#14181f!important;border:0!important;font-weight:600}
+
+  .band>div{padding:9px 12px!important}
+  .wait{padding:10px 12px!important;gap:6px!important;border-left:3px solid var(--gold)!important}
+  .wait .v{font-size:15px!important;letter-spacing:.03em}
+  .wait .p{font-size:10px!important;color:#5f6b7a}
+
+  .lvi{border-bottom:0!important;padding:7px 0!important}
+  .lh{font-size:9px!important;letter-spacing:.1em}
+  .lvv{font-size:14px!important}
+  .lfoot{margin-top:4px!important;padding-top:7px!important;border-top:1px solid #141414!important;font-size:10px!important}
+
+  #mdet,#mnews{padding:11px 12px!important;font-size:11px!important}
+  .ft{padding:7px 12px!important}
+}
+</style>
+<script>
+(function(){
+  function polish(){
+    var lv = document.querySelector('.lv');
+    if (!lv) return;
+    var fix = function(){
+      Array.prototype.forEach.call(lv.querySelectorAll('.lvv'), function(el){
+        if (!el.dataset.orig) el.dataset.orig = el.style.color || '';
+        var v = (el.textContent || '').trim();
+        el.style.color = (v === '-' || v === '') ? '#39424f' : el.dataset.orig;
+      });
+    };
+    fix();
+    new MutationObserver(fix).observe(lv, { subtree: true, childList: true, characterData: true });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', polish);
+  else polish();
+})();
 </script>
 </body>
 </html>
