@@ -30,6 +30,48 @@ async function sbGet(path) {
   const t = await r.text();
   return t ? JSON.parse(t) : [];
 }
+async function sbWrite(path, method, body) {
+  const r = await fetch(SB_URL + '/rest/v1/' + path, {
+    method: method,
+    headers: {
+      apikey: SB_KEY,
+      Authorization: 'Bearer ' + SB_KEY,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal'
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!r.ok) throw new Error('sb ' + r.status + ' ' + String(await r.text()).slice(0, 120));
+  return true;
+}
+
+function logSignal(d) {
+  try {
+    if (!d || !d.signal) return;
+    const s = d.signal;
+    const p = s.pending;
+    const v = String(s.verdict || '').toUpperCase();
+    if (v === 'WAIT' && !p) return;
+    const side = p ? (p.side === 'BUY_LIMIT' ? 'BUY_LIMIT' : 'SELL_LIMIT') : v;
+    const row = {
+      at: d.at || Date.now(),
+      symbol: d.symbol || 'XAUUSD',
+      tf: d.tf || 'M15',
+      engine: d.engine || 'ai',
+      verdict: side,
+      entry_low: p ? p.entry_low : (s.entry && s.entry.low) || null,
+      entry_high: p ? p.entry_high : (s.entry && s.entry.high) || null,
+      sl: p ? p.stop_loss : (s.stop_loss || null),
+      tp1: p ? p.tp1 : (s.tp1 || null),
+      tp2: p ? p.tp2 : (s.tp2 || null),
+      confidence: s.confidence != null ? s.confidence : null,
+      valid_minutes: s.valid_minutes || 60,
+      status: p ? 'pending' : 'open'
+    };
+    require('./lib/store').insertSignal(row).catch(function () {});
+  } catch (e) {}
+}
+
 async function checkKey(code) {
   /* OPEN_MODE: bypass */ return { ok: true, plan: 'open', expires_at: '2099-01-01T00:00:00Z' };
   if (!code || !SB_URL || !SB_KEY) return null;
@@ -174,6 +216,55 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     }
     return;
   }
+
+if (pathname === '/api/free') {
+  const _s = (u.searchParams.get('symbol') || 'XAUUSD').toUpperCase();
+  const _t = (u.searchParams.get('tf') || 'M15').toUpperCase();
+  try {
+    const out = await require('./lib/free').analyzeFree(_s, _t);
+    out.engine = 'free';
+    logSignal(out);
+    return send(res, 200, out);
+  } catch (e) {
+    return send(res, 500, { error: 'free: ' + String((e && e.message) || e) });
+  }
+}
+
+if (pathname === '/api/track') {
+  try {
+    const tr = await require('./lib/tracker').updateOpen();
+    return send(res, 200, tr);
+  } catch (e) {
+    return send(res, 500, { error: 'track: ' + String((e && e.message) || e) });
+  }
+}
+
+if (pathname === '/api/stats') {
+  try {
+    const days = Math.min(365, Math.max(1, parseInt(u.searchParams.get('days')) || 30));
+    const since = Date.now() - days * 86400000;
+    const rows = await require('./lib/store').listSince(since);
+    const out = {};
+    (rows || []).forEach(function (x) {
+      const e = String(x.engine || 'ai');
+      if (!out[e]) out[e] = { win: 0, loss: 0, open: 0, pending: 0, expired: 0 };
+      const st = String(x.status || '');
+      if (st === 'win') out[e].win++;
+      else if (st === 'loss') out[e].loss++;
+      else if (st === 'open') out[e].open++;
+      else if (st === 'pending') out[e].pending++;
+      else if (st === 'expired') out[e].expired++;
+    });
+    Object.keys(out).forEach(function (e) {
+      const o = out[e];
+      const d2 = o.win + o.loss;
+      o.winrate = d2 ? Math.round(o.win / d2 * 100) : null;
+    });
+    return send(res, 200, { days: days, engines: out });
+  } catch (e) {
+    return send(res, 500, { error: 'stats: ' + String((e && e.message) || e) });
+  }
+}
 
 if (pathname === '/api/chart') {
       const s = (u.searchParams.get('symbol') || 'XAUUSD').toUpperCase();

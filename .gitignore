@@ -21,3 +21,4 @@ public/v3.html
 probe2.js
 probe_out.js
 *.bak-*
+data/

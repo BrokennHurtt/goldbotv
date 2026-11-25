@@ -222,6 +222,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 (function(){
   var $ = function(id){ return document.getElementById(id); };
   var SYM='XAUUSD', tf='M15', candles=[], lvRefs=[], t0=0;
+  window.__page={apply:function(d){apply(d);},sym:function(){return SYM;},tf:function(){return tf;},toast:function(m){try{toast(m);}catch(e){console.log(m);}}};
 
   function fmt(v,d){ if(v==null||!isFinite(v)||v<=0) return '-';
     return Number(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}); }
@@ -339,7 +340,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('macro').innerHTML='<b>'+esc(cap)+' -</b> '+esc((s.macro&&s.macro.text)||'');
     $('trig').textContent = isPend ? (p.trigger||s.rationale||'-') : (s.rationale||'-');
     $('inv').textContent=s.invalidation||'-';
-    $('src').textContent=(d.source||'live')+' - '+SYM+' - '+tf+' - '+(s.valid_until?expTxt(s.valid_until):'');
+    var _eng=(d.engine==='free'?'FREE':d.engine==='scalp'?'SCALP':(/screenshot/i.test(String(d.source||''))?'PHOTO':'AI')); $('src').textContent='['+_eng+'] '+(d.source||'live')+' - '+SYM+' - '+tf+' - '+(s.valid_until?expTxt(s.valid_until):'');
 
     var ref=Number(d.price)||lo;
     function ok(x){ return isFinite(x)&&x>0&&ref>0&&Math.abs(x-ref)/ref<0.05; }
@@ -698,5 +699,99 @@ document.querySelectorAll('.bh').forEach(function(h){
 function plainBox(o){try{if(!o)return'';var S=(o.signal&&typeof o.signal==='object')?o.signal:o;var v=String(S.verdict||o.signal||o.verdict||'').toUpperCase();var m=(S.macro&&typeof S.macro==='object')?S.macro:{};var st=String(m.stance||'');var e=(S.entry&&typeof S.entry==='object')?S.entry:{};function g(n){var x=Number(n);return x?x.toFixed(2):'-';}var sl=g(S.stop_loss),t1=g(S.tp1),t2=g(S.tp2),lo=g(e.low),hi=g(e.high);var t;if(v.indexOf('BUY')>-1){t='<div class="plain p-buy"><b>WHY:</b> Direction UP'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then BUY. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else if(v.indexOf('SELL')>-1){t='<div class="plain p-sell"><b>WHY:</b> Direction DOWN'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then SELL. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else{t='<div class="plain p-wait"><b>WHY:</b> no clear direction<br><b>WHAT TO DO:</b> wait for a cleaner setup</div>';}var H=document.getElementById('pb');var made=false;if(!H){H=document.createElement('div');H.id='pb';made=true;}H.innerHTML=t;if(made){try{var R=document.querySelector('.rr'),C=R;while(C&&C.parentElement&&C.parentElement.tagName!=='BODY'&&C.parentElement.textContent.indexOf('MACRO BIAS')<0){C=C.parentElement;}(C||document.body).appendChild(H);}catch(z){document.body.appendChild(H);}}return t;}catch(x){return'';}}
 </script>
 <script src="/reason.js"></script>
+<style>
+.pill.free{background:#0f2a3d!important;border:1px solid #2f6f95!important;color:#7fd0ff!important}
+.tf.inchart{margin-left:10px;display:inline-flex;gap:4px}
+.tf.inchart b{font-size:10px;padding:3px 7px}
+.wr{margin-left:auto;color:#7d8b9e;font-size:11px;white-space:nowrap;padding-left:12px}
+@media(max-width:640px){
+  .tf.inchart{margin-left:6px}
+  .tf.inchart b{font-size:9px;padding:2px 5px}
+  .wr{font-size:9px;padding-left:6px}
+}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  var tfs = document.getElementById('tfs');
+  var chsym = document.getElementById('chsym');
+  if (tfs && chsym && chsym.parentNode) {
+    chsym.parentNode.insertBefore(tfs, chsym.nextSibling);
+    tfs.classList.add('inchart');
+  }
+
+  if (typeof apply === 'function') {
+    var _apply = apply;
+    apply = function (d) {
+      _apply(d);
+      var src = document.getElementById('src');
+      if (!src) return;
+      var eng = d && d.engine;
+      if (!eng) eng = /screenshot/i.test(String((d && d.source) || '')) ? 'photo' : 'ai';
+      var label = eng === 'free' ? 'FREE' : eng === 'scalp' ? 'SCALP' : eng === 'photo' ? 'PHOTO' : 'AI';
+      src.textContent = '[' + label + '] ' + src.textContent;
+    };
+  }
+
+  var go = document.getElementById('go');
+  if (go && !document.getElementById('freeBtn')) {
+    var fb = document.createElement('button');
+    fb.className = 'pill free';
+    fb.id = 'freeBtn';
+    fb.textContent = 'FREE';
+    go.parentNode.insertBefore(fb, go);
+    fb.addEventListener('click', function () {
+      var old = fb.textContent;
+      fb.disabled = true;
+      fb.textContent = '...';
+      fetch('/api/free?symbol=' + encodeURIComponent(window.__page.sym()) + '&tf=' + encodeURIComponent(window.__page.tf()) + '&t=' + Date.now(), { cache: 'no-store' })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          if (j && j.error) throw new Error(j.error);
+          window.__page.apply(j);
+        })
+        .catch(function (e) {
+          window.__page.toast('FREE: ' + String(e.message || e));
+        })
+        .then(function () {
+          fb.disabled = false;
+          fb.textContent = old;
+        });
+    });
+  }
+
+  var tok = document.getElementById('tok');
+  var bar = tok; while (bar && !(bar.contains(tok) && bar.contains(document.getElementById('mdl')))) bar = bar.parentNode;
+  if (bar && !document.getElementById('wr')) {
+    var wr = document.createElement('div');
+    wr.id = 'wr';
+    wr.className = 'wr';
+    wr.textContent = 'WIN 30d · ...';
+    bar.appendChild(wr);
+  }
+
+  function loadWR() {
+    fetch('/api/stats?days=30&t=' + Date.now(), { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        var e = (j && j.engines) || {};
+        var order = ['ai', 'photo', 'scalp', 'free'];
+        var names = { ai: 'AI', photo: 'PHOTO', scalp: 'SCALP', free: 'FREE' };
+        var parts = [];
+        order.forEach(function (k) {
+          var o = e[k];
+          if (!o) return;
+          if (!((o.win || 0) + (o.loss || 0))) return;
+          parts.push(names[k] + ' ' + o.winrate + '%');
+        });
+        var el = document.getElementById('wr');
+        if (!el) return;
+        el.textContent = parts.length ? ('WIN 30d · ' + parts.join(' · ')) : 'WIN 30d · no closed trades';
+      })
+      .catch(function () {});
+  }
+  loadWR();
+  setInterval(loadWR, 60000);
+});
+</script>
 </body>
 </html>
