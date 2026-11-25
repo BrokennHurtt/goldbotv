@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -64,13 +64,24 @@ function render(j){
   el.className = 'v ' + (v === 'BUY' ? 'buy' : v === 'SELL' ? 'sell' : 'wait');
   $('c').textContent = (s.confidence != null ? s.confidence + '%' : '-');
   $('p').textContent = (j.symbol || 'XAUUSD') + '   ' + (j.price != null ? j.price : '-') + '   ' + (j.timeframe || 'M5');
+  var p = s.pending;
+  var isPend = (v === 'WAIT' && p && p.side);
   var en = s.entry || {};
-  $('e').textContent = (en.low && en.high) ? (en.low + ' - ' + en.high) : '-';
-  $('s').textContent = fmt(s.stop_loss);
-  $('t').textContent = fmt(s.tp1);
-  $('rr').textContent = (s.rr_tp1 ? '1:' + s.rr_tp1 : '-');
+  if (isPend) {
+    el.textContent = (p.side === 'BUY_LIMIT' ? 'BUY LIMIT' : 'SELL LIMIT');
+    el.className = 'v ' + (p.side === 'BUY_LIMIT' ? 'buy' : 'sell');
+    $('e').textContent = p.entry_low + ' - ' + p.entry_high;
+    $('s').textContent = fmt(p.stop_loss);
+    $('t').textContent = fmt(p.tp1);
+    $('rr').textContent = (p.rr_tp1 ? '1:' + p.rr_tp1 : '-');
+  } else {
+    $('e').textContent = (en.low && en.high) ? (en.low + ' - ' + en.high) : '-';
+    $('s').textContent = fmt(s.stop_loss);
+    $('t').textContent = fmt(s.tp1);
+    $('rr').textContent = (s.rr_tp1 ? '1:' + s.rr_tp1 : '-');
+  }
   $('m').textContent = (s.macro && s.macro.text) ? s.macro.text : '-';
-  $('ra').textContent = s.rationale || '-';
+  $('ra').textContent = isPend ? (p.trigger || s.rationale || '-') : (s.rationale || '-');
   $('inv').textContent = s.invalidation || '-';
   $('out').style.display = 'block';
   var atr = Number(j.atr) || 0;
@@ -80,7 +91,7 @@ function render(j){
     var d = now - Number(j.price);
     var lim = atr ? atr * 0.5 : 0.6;
     var el2 = $('drift');
-    el2.textContent = 'Live now ' + now + '   ' + (d >= 0 ? '+' : '') + d.toFixed(2) + (Math.abs(d) > lim ? '   PRICE MOVED - re-analyze' : '   within tolerance');
+    el2.textContent = 'Live now ' + Number(now).toFixed(2) + '   ' + (d >= 0 ? '+' : '') + d.toFixed(2) + (Math.abs(d) > lim ? '   PRICE MOVED - re-analyze' : '   within tolerance');
     el2.style.color = Math.abs(d) > lim ? '#ff5a5a' : '#5b6879';
     el2.style.display = 'block';
   }).catch(function(){});

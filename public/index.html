@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>PUJIX GOLD - XAUUSD</title>
-<script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/lwc.js"></script>
 <style>
 :root{--bg:#000000;--card:#0a0a0a;--line:#1c1c1c;--line2:#141414;
   --gold:#e8b64c;--red:#ef5f6d;--grn:#3ddc84;--tx:#e6edf7;--mut:#7d8b9e;--dim:#4b5869}
@@ -131,7 +131,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 .plain-h{font-size:11px;letter-spacing:.08em;color:#7d8b99;margin:8px 0 2px;text-transform:uppercase}.plain-t{margin-top:8px;padding-top:8px;border-top:1px solid #24303d;color:#8b9aa9;font-size:12.5px}
 </style>
 <style id="mobtabs">@media(max-width:640px){a[href="/scanner.html"],a[href="/scalp.html"]{font-size:10px!important;padding:5px 8px!important;letter-spacing:.03em!important;min-width:0!important}}</style><style>.plain{margin:12px 0;padding:12px 14px;border-radius:10px;background:#141a22;border:1px solid #24303d;color:#c8d3de;font-size:14px;line-height:1.6}.plain.p-buy{border-left:3px solid #1f9d63}.plain.p-sell{border-left:3px solid #c9453f}.plain.p-wait{border-left:3px solid #b98a2a}</style>
-<style>a[href="/scalp.html"]{display:none!important}</style><style>@media (max-width:640px){
+<style>@media (max-width:640px){
   .logo{font-size:12px;gap:4px}
   .live{font-size:9px;padding:1px 5px}
   .mktchip{font-size:9.5px;padding:2px 6px;gap:4px}
@@ -169,7 +169,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
         <button class="cp" data-c="sl">COPY</button></div>
       <div class="lvi"><div class="lh">TP 1</div><div class="lvv" id="tp1" style="color:var(--grn)">-</div>
         <button class="cp" data-c="tp1">COPY</button></div>
-      <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span></div>
+      <div class="lvi"><div class="lh">TP 2</div><div class="lvv" id="tp2" style="color:var(--grn)"></div><button class="cp" data-c="tp2">COPY</button></div>
+  <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span></div>
     </div>
 
     <div class="big">
@@ -306,38 +307,56 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
       ' - '+(s.engines_agree===false?'disagree':'agree');
 
     var e=s.entry;
+    var p=s.pending;
+    var isPend=(v==='WAIT' && p && p.side);
+
     var lo=(e&&typeof e==='object')?e.low:(s.entry_low!=null?s.entry_low:e);
     var hi=(e&&typeof e==='object')?e.high:(s.entry_high!=null?s.entry_high:lo);
     lo=Number(lo); hi=Number(hi);
     var sl=Number(s.stop_loss!=null?s.stop_loss:s.sl);
-    var tp1=(s.tp1!=null)?Number(tp1):null;
+    var tp1=(s.tp1!=null)?Number(s.tp1):null;
     var tp2=(s.tp2!=null)?Number(s.tp2):null;
+
+    if(isPend){
+      lo=Number(p.entry_low); hi=Number(p.entry_high);
+      sl=Number(p.stop_loss); tp1=Number(p.tp1); tp2=Number(p.tp2);
+      ve.textContent=(p.side==='BUY_LIMIT'?'BUY LIMIT':'SELL LIMIT');
+      ve.className='v '+(p.side==='BUY_LIMIT'?'buy':'sell');
+    }
 
     $('eLow').textContent=fmt(lo,dec);
     $('eHigh').textContent=fmt(hi,dec);
     $('sl').textContent=fmt(sl,dec);
-    tp1=fixTp1(tp1,lo,hi,sl,s);$('tp1').textContent=fmt(tp1,dec);
+    tp1=fixTp1(tp1,lo,hi,sl,s);
+    $('tp1').textContent=fmt(tp1,dec);
+    if($('tp2')) $('tp2').textContent=fmt(tp2,dec);
 
     if(s.valid_until){ try{ $('exp').textContent=expTxt(s.valid_until); }catch(e2){} }
-    var _e={low:lo,high:hi};var _m=(Number(_e.low)+Number(_e.high))/2;var _k=Math.abs(_m-Number(sl));var _w=Math.abs(Number(tp1)-_m);$('rr').textContent=(_k>0&&_w>0)?'1:'+(_w/_k).toFixed(2):'-';
+    var _m=(lo+hi)/2, _k=Math.abs(_m-sl), _w=Math.abs(tp1-_m);
+    $('rr').textContent=(_k>0&&_w>0)?'1:'+(_w/_k).toFixed(2):'-';
 
     var cap=(s.macro&&s.macro.stance)?s.macro.stance.charAt(0).toUpperCase()+s.macro.stance.slice(1):'-';
     $('macro').innerHTML='<b>'+esc(cap)+' -</b> '+esc((s.macro&&s.macro.text)||'');
-    $('trig').textContent=s.rationale||'-';
+    $('trig').textContent = isPend ? (p.trigger||s.rationale||'-') : (s.rationale||'-');
     $('inv').textContent=s.invalidation||'-';
-    $('src').textContent=(d.source||'live')+' - '+SYM+' - '+tf+' - '+
-      (s.valid_until?expTxt(s.valid_until):'');
+    $('src').textContent=(d.source||'live')+' - '+SYM+' - '+tf+' - '+(s.valid_until?expTxt(s.valid_until):'');
 
     var ref=Number(d.price)||lo;
     function ok(x){ return isFinite(x)&&x>0&&ref>0&&Math.abs(x-ref)/ref<0.05; }
     var lv=[];
-    if(ok(lo)) lv.push({p:lo,c:'#e8b64c',t:'ENTRY'});
-    if(ok(sl)) lv.push({p:sl,c:'#ef5f6d',t:'SL'});
-    if(ok(tp1)) lv.push({p:tp1,c:'#3ddc84',t:'TP1'});
-    if(ok(tp2)) lv.push({p:tp2,c:'#3ddc84',t:'TP2'});
-      if (d.op) lv.push({p:Number(d.op),c:'#e6eef5',t:'OP'});
-  if (d.mlp) lv.push({p:Number(d.mlp),c:'#b98a2a',t:'MLP'});
-drawLevels(lv);
+    if(isPend){
+      if(ok(p.entry_low))  lv.push({p:p.entry_low, c:'#e8b64c', t:(p.side==='BUY_LIMIT'?'BUY LIMIT':'SELL LIMIT')});
+      if(ok(p.entry_high)) lv.push({p:p.entry_high,c:'#e8b64c', t:''});
+      if(ok(p.stop_loss))  lv.push({p:p.stop_loss, c:'#ef5f6d', t:'SL'});
+      if(ok(p.tp1))        lv.push({p:p.tp1,       c:'#3ddc84', t:'TP1'});
+      if(ok(p.tp2))        lv.push({p:p.tp2,       c:'#3ddc84', t:'TP2'});
+    } else if(v!=='WAIT'){
+      if(ok(lo))  lv.push({p:lo, c:'#e8b64c', t:'ENTRY'});
+      if(ok(sl))  lv.push({p:sl, c:'#ef5f6d', t:'SL'});
+      if(ok(tp1)) lv.push({p:tp1,c:'#3ddc84', t:'TP1'});
+      if(ok(tp2)) lv.push({p:tp2,c:'#3ddc84', t:'TP2'});
+    }
+    drawLevels(lv);
 
     if(d.price){ $('px').textContent=fmt(Number(d.price),dec); var _pm=$('pxm'); if(_pm) _pm.textContent=fmt(Number(d.price),dec); }
 
