@@ -217,6 +217,22 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     return;
   }
 
+function _authed(req) {
+  const bp = process.env.BASIC_PASS || '';
+  if (!bp) return true;
+  const h = req.headers.authorization || '';
+  if (h.indexOf('Basic ') !== 0) return false;
+  let d = '';
+  try { d = Buffer.from(h.slice(6), 'base64').toString(); } catch (e) { return false; }
+  return d === ((process.env.BASIC_USER || 'admin') + ':' + bp);
+}
+if (pathname === '/api/ping') return send(res, 200, { ok: true });
+if (!_authed(req)) {
+  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pujix", charset="UTF-8"' });
+  res.end('Auth required');
+  return;
+}
+
 if (pathname.indexOf('/api/scan') === 0) {
   return require('./lib/scanner-api').handle(req, res, pathname, u, send);
 }
