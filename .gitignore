@@ -22,3 +22,4 @@ probe2.js
 probe_out.js
 *.bak-*
 data/
+scanner-state.json

@@ -217,6 +217,10 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     return;
   }
 
+if (pathname.indexOf('/api/scan') === 0) {
+  return require('./lib/scanner-api').handle(req, res, pathname, u, send);
+}
+
 if (pathname === '/api/free') {
   const _s = (u.searchParams.get('symbol') || 'XAUUSD').toUpperCase();
   const _t = (u.searchParams.get('tf') || 'M15').toUpperCase();
