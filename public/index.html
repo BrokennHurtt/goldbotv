@@ -816,7 +816,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
   .lv{grid-template-columns:1fr 1fr!important;gap:2px 12px}
   .lvi{padding:7px 0;border-bottom:1px solid var(--line2)}
-  .cp{display:none!important}
+  .cp{display:block!important;width:auto;padding:4px 10px;font-size:8.5px;margin-top:5px;letter-spacing:.06em}
   .lvv{font-size:14px}
   .lfoot{margin-top:6px;padding-top:6px;font-size:10px}
 
@@ -999,6 +999,42 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', polish);
   else polish();
+})();
+</script>
+<style>
+#cpPlan{display:none;margin-top:10px;width:100%;padding:11px;border-radius:7px;
+  border:1px solid #2a3546;background:#131b25;color:#a9b6c6;font-size:11px;
+  font-weight:600;letter-spacing:.08em;cursor:pointer;font-family:inherit}
+#cpPlan:active{background:#1a2430}
+@media (max-width:640px){#cpPlan{display:block}}
+</style>
+<script>
+(function(){
+  function add(){
+    var lv = document.querySelector('.lv');
+    if (!lv || document.getElementById('cpPlan')) return;
+    var b = document.createElement('button');
+    b.id = 'cpPlan';
+    b.textContent = 'COPY PLAN';
+    var foot = lv.querySelector('.lfoot');
+    if (foot) lv.insertBefore(b, foot); else lv.appendChild(b);
+    b.addEventListener('click', function(){
+      var v = {};
+      Array.prototype.forEach.call(lv.querySelectorAll('.lvv'), function(el){
+        v[el.id] = (el.textContent || '').trim();
+      });
+      var txt = 'XAUUSD' + '\n' +
+        'Entry: ' + (v.eLow || '-') + ' - ' + (v.eHigh || '-') + '\n' +
+        'SL: ' + (v.sl || '-') + '\n' +
+        'TP1: ' + (v.tp1 || '-') + '\n' +
+        'TP2: ' + (v.tp2 || '-');
+      try { navigator.clipboard.writeText(txt); } catch(e){}
+      b.textContent = 'COPIED';
+      setTimeout(function(){ b.textContent = 'COPY PLAN'; }, 1200);
+    });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add);
+  else add();
 })();
 </script>
 </body>
