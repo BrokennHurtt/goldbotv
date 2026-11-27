@@ -5,33 +5,93 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SCALP - XAUUSD</title>
 <link rel="stylesheet" href="/ui.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a0a0a;color:#e6edf7;font-family:Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;overflow-x:hidden}
+.app{max-width:1180px;margin:0 auto;padding:18px 22px 26px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid #1a1a1a}
+.back{color:#6b7686;text-decoration:none;font-size:18px;line-height:1}
+.ttl{font-size:12px;font-weight:700;letter-spacing:.14em;color:#e8b64c}
+.ttl span{color:#5b6879;font-weight:600;letter-spacing:.1em;margin-left:6px}
+.hd-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.pill{font-size:9px;letter-spacing:.12em;color:#8b97a6;border:1px solid #232323;border-radius:20px;padding:6px 13px;background:#0c0c0c}
+.pill.on{color:#e8b64c;border-color:#3a2f12}
+.circ{width:66px;height:66px;border-radius:50%;border:1px solid #e8b64c;background:transparent;color:#e8b64c;
+  font-size:8.5px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:background .15s}
+.circ:hover{background:rgba(232,182,76,.08)}
+.circ:disabled{opacity:.45;cursor:default}
+
+.pills{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#171717;border:1px solid #171717;border-radius:10px;overflow:hidden;margin-top:16px}
+.pillc{background:#0c0c0c;padding:12px 13px}
+.pillc span{display:block;font-size:8.5px;letter-spacing:.13em;color:#4b5869;margin-bottom:6px}
+.pillc b{font-size:13.5px;font-weight:600;font-family:ui-monospace,Menlo,monospace}
+
+.grid{display:grid;grid-template-columns:340px minmax(0,1fr);gap:12px;margin-top:16px;flex:1 1 auto;min-height:320px;display:none}
+.grid.show{display:grid}
+.card{background:#0c0c0c;border:1px solid #171717;border-radius:10px;padding:15px 16px;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.lab{font-size:8.5px;letter-spacing:.13em;color:#4b5869;margin-bottom:10px;position:relative;z-index:1}
+.verdict{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;position:relative;z-index:1}
+.v{font-size:26px;font-weight:700;letter-spacing:.03em;color:#5b6879}
+.v.buy{color:#3ddc84}.v.sell{color:#ef5f6d}.v.wait{color:#e8b64c}
+.conf{font-size:12px;color:#6b7686;font-family:ui-monospace,Menlo,monospace}
+.row{display:flex;justify-content:space-between;font-size:11.5px;padding:8px 0;border-bottom:1px solid #141414;color:#8b97a6;position:relative;z-index:1}
+.row:last-of-type{border-bottom:0}
+.row b{color:#e6edf7;font-weight:600;font-family:ui-monospace,Menlo,monospace}
+.meta{font-size:10px;color:#4f5b6a;font-family:ui-monospace,Menlo,monospace;margin-top:10px;position:relative;z-index:1}
+p{font-size:11.5px;line-height:1.6;color:#a9b7c9;margin:0;position:relative;z-index:1}
+#bg{position:absolute;inset:0;width:100%;height:100%;z-index:0;opacity:.10;pointer-events:none}
+.ft{text-align:center;font-size:8.5px;letter-spacing:.16em;color:#333c47;margin-top:16px}
+@media(max-width:820px){
+  .app{padding:14px 14px 30px}
+  .pills{grid-template-columns:repeat(2,1fr)}
+  .grid{grid-template-columns:1fr}
+  .circ{width:52px;height:52px}
+  .ttl{font-size:11px}
+  .verdict{gap:8px}
+  .v{font-size:22px}
+}
+</style>
 </head>
 <body>
-<div class="top">
-  <a class="back" href="/">&#8592;</a>
-  <div class="ttl">SCALP <span>M5</span></div>
-  <div class="pill" id="pill">IDLE</div>
-</div>
-<div class="wrap">
-  <div class="card">
-    <button class="btn gold wide" id="run">ANALYZE SCALP</button>
-    <div class="hint" style="margin-top:10px;text-align:center">M5 trigger, M15 context. Valid 15-30 min. Single TP.</div>
-  </div>
-  <div class="card" id="out" style="display:none">
-    <div class="verdict"><span class="v" id="v">-</span><span class="conf" id="c">-</span></div>
-    <div class="meta" id="p">-</div>
-    <div class="meta" id="drift" style="display:none;margin-top:4px"></div>
-    <div class="kv" style="margin-top:14px">
-      <div><span>ENTRY</span><b id="e">-</b></div>
-      <div><span>STOP</span><b id="s">-</b></div>
-      <div><span>TP1</span><b id="t">-</b></div>
-      <div><span>R:R</span><b id="rr">-</b></div>
+<div class="app">
+  <header>
+    <a class="back" href="/">&#8592;</a>
+    <div class="ttl">SCALP <span>M5</span></div>
+    <div class="hd-right">
+      <div class="pill" id="pill">IDLE</div>
+      <button class="circ" id="run">ANALYZE</button>
     </div>
-    <div class="block"><span>M15 CONTEXT</span><p id="m">-</p></div>
-    <div class="block"><span>TRIGGER</span><p id="ra">-</p></div>
-    <div class="block"><span>INVALIDATION</span><p id="inv">-</p></div>
-  </div>
+  </header>
+
+  <section class="pills">
+    <div class="pillc"><span>VERDICT</span><b id="pv">-</b></div>
+    <div class="pillc"><span>CONFIDENCE</span><b id="pc">-</b></div>
+    <div class="pillc"><span>PRICE</span><b id="pp">-</b></div>
+    <div class="pillc"><span>R:R</span><b id="prr">-</b></div>
+  </section>
+
+  <section class="grid" id="out">
+    <div class="card">
+      <div class="lab">SIGNAL</div>
+      <div class="verdict"><span class="v" id="v">-</span><span class="conf" id="c">-</span></div>
+      <div class="row"><span>Entry</span><b id="e">-</b></div>
+      <div class="row"><span>Stop</span><b id="s">-</b></div>
+      <div class="row"><span>TP1</span><b id="t">-</b></div>
+      <div class="row"><span>R:R</span><b id="rr">-</b></div>
+      <div class="meta" id="p">-</div>
+      <div class="meta" id="drift" style="display:none"></div>
+    </div>
+    <div class="card">
+      <canvas id="bg"></canvas>
+      <div class="lab">M15 CONTEXT</div><p id="m">-</p>
+      <div class="lab" style="margin-top:14px">TRIGGER</div><p id="ra">-</p>
+      <div class="lab" style="margin-top:14px">INVALIDATION</div><p id="inv">-</p>
+    </div>
+  </section>
+
+  <div class="ft">ENGINE &middot; XAUUSD &middot; M5</div>
 </div>
+
 <div class="modal hidden" id="keybox">
   <div class="box">
     <h3>Access key required</h3>
@@ -41,6 +101,7 @@
   </div>
 </div>
 <div id="toast"></div>
+
 <script>
 var KEY = '';
 var NAMES = ['xau_key','accessKey','access_key','goldkey'];
@@ -56,6 +117,7 @@ function toast(m){ var t = $('toast'); t.textContent = m; t.classList.add('show'
 function showKey(){ $('keybox').classList.remove('hidden'); }
 function fmt(v){ var n = Number(v); return (!isFinite(n) || n === 0) ? '-' : String(v); }
 function setPill(txt, cls){ var e = $('pill'); e.textContent = txt; e.className = 'pill' + (cls ? ' ' + cls : ''); }
+
 function render(j){
   var s = j.signal || {};
   var v = String(s.verdict || '').toUpperCase();
@@ -63,7 +125,8 @@ function render(j){
   el.textContent = v || '-';
   el.className = 'v ' + (v === 'BUY' ? 'buy' : v === 'SELL' ? 'sell' : 'wait');
   $('c').textContent = (s.confidence != null ? s.confidence + '%' : '-');
-  $('p').textContent = (j.symbol || 'XAUUSD') + '   ' + (j.price != null ? j.price : '-') + '   ' + (j.timeframe || 'M5');
+  $('p').textContent = (j.symbol || 'XAUUSD') + '   ' + (j.price != null ? Number(j.price).toFixed(2) : '-') + '   ' + (j.timeframe || 'M5');
+
   var p = s.pending;
   var isPend = (v === 'WAIT' && p && p.side);
   var en = s.entry || {};
@@ -80,26 +143,34 @@ function render(j){
     $('t').textContent = fmt(s.tp1);
     $('rr').textContent = (s.rr_tp1 ? '1:' + s.rr_tp1 : '-');
   }
+
+  $('pv').textContent = el.textContent;
+  $('pc').textContent = (s.confidence != null ? s.confidence + '%' : '-');
+  $('pp').textContent = (j.price != null ? Number(j.price).toFixed(2) : '-');
+  $('prr').textContent = $('rr').textContent;
+
   $('m').textContent = (s.macro && s.macro.text) ? s.macro.text : '-';
   $('ra').textContent = isPend ? (p.trigger || s.rationale || '-') : (s.rationale || '-');
   $('inv').textContent = s.invalidation || '-';
-  $('out').style.display = 'block';
+  $('out').classList.add('show');
+
   var atr = Number(j.atr) || 0;
-  fetch('/api/price?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(p){
-    var now = Number(p && p.price);
+  fetch('/api/price?t=' + Date.now(), { cache: 'no-store' }).then(function(r){ return r.json(); }).then(function(pp){
+    var now = Number(pp && pp.price);
     if (!isFinite(now) || !now) return;
     var d = now - Number(j.price);
     var lim = atr ? atr * 0.5 : 0.6;
     var el2 = $('drift');
     el2.textContent = 'Live now ' + Number(now).toFixed(2) + '   ' + (d >= 0 ? '+' : '') + d.toFixed(2) + (Math.abs(d) > lim ? '   PRICE MOVED - re-analyze' : '   within tolerance');
-    el2.style.color = Math.abs(d) > lim ? '#ff5a5a' : '#5b6879';
+    el2.style.color = Math.abs(d) > lim ? '#ef5f6d' : '#4f5b6a';
     el2.style.display = 'block';
   }).catch(function(){});
 }
+
 async function run(){
   if (!KEY) { showKey(); return; }
   var b = $('run');
-  b.disabled = true; b.textContent = 'ANALYZING...';
+  b.disabled = true; b.textContent = 'WAIT';
   setPill('WORKING', 'on');
   try {
     var s1 = await fetch('/api/scalp/start?t=' + Date.now(), { cache: 'no-store', headers: { 'x-access-key': KEY } });
@@ -127,7 +198,7 @@ async function run(){
     toast('DBG ' + String(e.message||''));
     setPill('IDLE', '');
   }
-  b.disabled = false; b.textContent = 'ANALYZE SCALP';
+  b.disabled = false; b.textContent = 'ANALYZE';
 }
 $('run').onclick = run;
 $('keySave').onclick = function(){
@@ -137,7 +208,50 @@ $('keySave').onclick = function(){
   KEY = v;
   $('keybox').classList.add('hidden');
 };
-/* open mode */
+</script>
+
+<script>
+(function(){
+  var c = document.getElementById('bg');
+  if (!c) return;
+  var x = c.getContext('2d');
+  var W = 0, H = 0, bars = [], off = 0, last = 0, price = 0.5;
+  var STEP = 13, WID = 5, SPEED = 0.28;
+  function make(){
+    var o = price;
+    price += (Math.random() - 0.5) * 0.05;
+    if (price < 0.15) price = 0.15;
+    if (price > 0.85) price = 0.85;
+    return { o: o, c: price, h: Math.max(o, price) + Math.random() * 0.03, l: Math.min(o, price) - Math.random() * 0.03 };
+  }
+  function resize(){
+    var r = c.getBoundingClientRect();
+    W = c.width = Math.max(1, Math.floor(r.width));
+    H = c.height = Math.max(1, Math.floor(r.height));
+    var need = Math.ceil(W / STEP) + 2;
+    while (bars.length < need) bars.push(make());
+  }
+  window.addEventListener('resize', resize);
+  setTimeout(resize, 60);
+  function frame(ts){
+    var dt = Math.min(60, ts - last); last = ts;
+    off += SPEED * dt / 16;
+    while (off >= STEP) { off -= STEP; bars.shift(); bars.push(make()); }
+    x.clearRect(0, 0, W, H);
+    for (var i = 0; i < bars.length; i++) {
+      var b = bars[i], cx = i * STEP - off;
+      var yO = H * (1 - b.o), yC = H * (1 - b.c), yH = H * (1 - b.h), yL = H * (1 - b.l);
+      var up = b.c >= b.o;
+      x.strokeStyle = up ? 'rgba(61,220,132,.6)' : 'rgba(239,95,109,.6)';
+      x.beginPath(); x.moveTo(cx + WID / 2, yH); x.lineTo(cx + WID / 2, yL); x.stroke();
+      x.fillStyle = up ? 'rgba(61,220,132,.35)' : 'rgba(239,95,109,.35)';
+      x.fillRect(cx, Math.min(yO, yC), WID, Math.abs(yC - yO) || 1);
+    }
+    requestAnimationFrame(frame);
+  }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(frame);
+})();
 </script>
 <script src="/keypaste.js"></script>
 </body>

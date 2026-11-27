@@ -5,42 +5,116 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Photo Analysis</title>
 <link rel="stylesheet" href="/ui.css">
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0a0a0a;color:#e6edf7;font-family:Inter,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums;overflow-x:hidden}
+.app{max-width:1180px;margin:0 auto;padding:18px 22px 26px;min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-bottom:1px solid #1a1a1a}
+.back{color:#6b7686;text-decoration:none;font-size:18px;line-height:1}
+.ttl{font-size:12px;font-weight:700;letter-spacing:.14em;color:#e8b64c}
+.ttl span{color:#5b6879;font-weight:600;letter-spacing:.1em;margin-left:6px}
+.hd-right{margin-left:auto;display:flex;align-items:center;gap:14px}
+.pill{font-size:9px;letter-spacing:.12em;color:#8b97a6;border:1px solid #232323;border-radius:20px;padding:6px 13px;background:#0c0c0c}
+.pill.on{color:#e8b64c;border-color:#3a2f12}
+.circ{width:66px;height:66px;border-radius:50%;border:1px solid #e8b64c;background:transparent;color:#e8b64c;
+  font-size:8.5px;font-weight:700;letter-spacing:.1em;cursor:pointer;transition:background .15s}
+.circ:hover{background:rgba(232,182,76,.08)}
+.circ:disabled{opacity:.45;cursor:default}
+
+.pills{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:#171717;border:1px solid #171717;border-radius:10px;overflow:hidden;margin-top:16px}
+.pillc{background:#0c0c0c;padding:12px 13px}
+.pillc span{display:block;font-size:8.5px;letter-spacing:.13em;color:#4b5869;margin-bottom:6px}
+.pillc b{font-size:13.5px;font-weight:600;font-family:ui-monospace,Menlo,monospace}
+
+.grid{display:grid;grid-template-columns:400px minmax(0,1fr);gap:12px;margin-top:16px;flex:1 1 auto;min-height:320px}
+.card{background:#0c0c0c;border:1px solid #171717;border-radius:10px;padding:15px 16px;position:relative;overflow:hidden;display:flex;flex-direction:column}
+.lab{font-size:8.5px;letter-spacing:.13em;color:#4b5869;margin-bottom:10px;position:relative;z-index:1}
+
+.pvwrap{position:relative;z-index:1;margin-bottom:10px}
+#pv{display:block;width:100%;max-height:300px;object-fit:contain;background:#080808;border:1px solid #171717;border-radius:8px}
+.drop{display:flex;align-items:center;justify-content:center;height:110px;border:1px dashed #2a2a2a;border-radius:8px;
+  font-size:9px;letter-spacing:.13em;color:#5b6879;cursor:pointer;position:relative;z-index:1;transition:border-color .15s,color .15s}
+.drop:hover{border-color:#e8b64c;color:#e8b64c}
+.paste{position:relative;z-index:1;margin-top:10px;width:100%;resize:none;background:#080808;border:1px solid #171717;border-radius:8px;
+  color:#8b97a6;font-family:ui-monospace,Menlo,monospace;font-size:11px;padding:10px 11px;outline:none}
+.paste:focus{border-color:#2f2f2f}
+.mini{position:relative;z-index:1;margin-top:10px;background:none;border:1px solid #232323;color:#6b7686;border-radius:6px;
+  padding:8px 12px;font-size:9px;letter-spacing:.12em;cursor:pointer;align-self:flex-start}
+.mini:hover{border-color:#ef5f6d;color:#ef5f6d}
+
+.verdict{display:flex;align-items:baseline;gap:10px;margin-bottom:12px;position:relative;z-index:1}
+.v{font-size:26px;font-weight:700;letter-spacing:.03em;color:#5b6879}
+.v.buy{color:#3ddc84}.v.sell{color:#ef5f6d}.v.wait{color:#e8b64c}
+.conf{font-size:12px;color:#6b7686;font-family:ui-monospace,Menlo,monospace}
+.meta{font-size:10px;color:#4f5b6a;font-family:ui-monospace,Menlo,monospace;margin-bottom:10px;position:relative;z-index:1}
+.row{display:flex;justify-content:space-between;font-size:11.5px;padding:8px 0;border-bottom:1px solid #141414;color:#8b97a6;position:relative;z-index:1}
+.row b{color:#e6edf7;font-weight:600;font-family:ui-monospace,Menlo,monospace}
+.block{margin-top:14px;position:relative;z-index:1}
+.block span{display:block;font-size:8.5px;letter-spacing:.13em;color:#4b5869;margin-bottom:6px}
+p{font-size:11.5px;line-height:1.6;color:#a9b7c9;margin:0}
+#bg{position:absolute;inset:0;width:100%;height:100%;z-index:0;opacity:.10;pointer-events:none}
+.ft{text-align:center;font-size:8.5px;letter-spacing:.16em;color:#333c47;margin-top:16px}
+@media(max-width:820px){
+  .app{padding:14px 14px 30px}
+  .pills{grid-template-columns:repeat(2,1fr)}
+  .grid{grid-template-columns:1fr}
+  .circ{width:52px;height:52px}
+  .ttl{font-size:11px}
+  .v{font-size:22px}
+}
+</style>
 </head>
 <body>
-<div class="top">
-  <a class="back" href="/">&#8592;</a>
-  <div class="ttl">PHOTO <span>ANALYSIS</span></div>
-</div>
-<div class="wrap">
-  <div class="card">
-    <div class="hint" style="margin-bottom:10px">Upload or paste a chart image to analyze.</div>
-    <div id="pvWrap" style="display:none;margin-bottom:12px">
-      <img id="pv" style="display:block;width:100%;max-height:46vh;object-fit:contain;background:#0b0e13;border:1px solid var(--line);border-radius:12px">
+<div class="app">
+  <header>
+    <a class="back" href="/">&#8592;</a>
+    <div class="ttl">PHOTO <span>ANALYSIS</span></div>
+    <div class="hd-right">
+      <div class="pill" id="pill">IDLE</div>
+      <button class="circ" id="photoAnalyzeBtn">ANALYZE</button>
     </div>
-    <input type="file" id="photoFile" accept="image/*" class="inp">
-    <textarea id="photoText" class="inp" placeholder="Click here and press Ctrl+V to paste an image" rows="3"></textarea>
-    <button class="btn gold wide" id="photoAnalyzeBtn">ANALYZE PHOTO</button>
-    <button class="btn wide" id="clearBtn" style="margin-top:10px">CLEAR &amp; RENEW</button>
-  </div>
+  </header>
 
-  <div class="card" id="photoResult" style="display:none">
-    <div class="verdict"><span class="v" id="verdict">&mdash;</span><span class="conf" id="conf">&mdash;</span></div>
-    <div class="meta" id="bias" style="margin-top:4px"></div>
-    <div class="kv" style="margin-top:14px">
-      <div><span>ENTRY</span><b id="entry">&mdash;</b></div>
-      <div><span>STOP LOSS</span><b id="sl">&mdash;</b></div>
-      <div><span>TP1</span><b id="tp1">&mdash;</b></div>
-      <div><span>TP2</span><b id="tp2">&mdash;</b></div>
+  <section class="pills">
+    <div class="pillc"><span>VERDICT</span><b id="pv2">-</b></div>
+    <div class="pillc"><span>CONFIDENCE</span><b id="pc2">-</b></div>
+    <div class="pillc"><span>ENTRY</span><b id="pe2">-</b></div>
+    <div class="pillc"><span>STOP</span><b id="ps2">-</b></div>
+  </section>
+
+  <section class="grid">
+    <div class="card">
+      <div class="lab">CHART IMAGE</div>
+      <div id="pvWrap" style="display:none"><img id="pv" alt="chart"></div>
+      <label class="drop" for="photoFile">CHOOSE OR DRAG IMAGE</label>
+      <input type="file" id="photoFile" accept="image/*" style="display:none">
+      <textarea id="photoText" class="paste" placeholder="Click here and press Ctrl+V to paste an image" rows="2"></textarea>
+      <button class="mini" id="clearBtn">CLEAR &amp; RENEW</button>
     </div>
-    <div class="block"><span>RATIONALE</span><p id="rationale">&mdash;</p></div>
-  </div>
+
+    <div class="card" id="photoResult" style="display:none">
+      <canvas id="bg"></canvas>
+      <div class="lab">SIGNAL</div>
+      <div class="verdict"><span class="v" id="verdict">&mdash;</span><span class="conf" id="conf">&mdash;</span></div>
+      <div class="meta" id="bias"></div>
+      <div class="row"><span>Entry</span><b id="entry">&mdash;</b></div>
+      <div class="row"><span>Stop Loss</span><b id="sl">&mdash;</b></div>
+      <div class="row"><span>TP1</span><b id="tp1">&mdash;</b></div>
+      <div class="row"><span>TP2</span><b id="tp2">&mdash;</b></div>
+      <div class="block"><span>RATIONALE</span><p id="rationale">&mdash;</p></div>
+    </div>
+  </section>
+
+  <div class="ft">ENGINE &middot; XAUUSD &middot; PHOTO</div>
 </div>
 <div id="toast"></div>
+
 <script>
 var el = function (id) { return document.getElementById(id); };
 var photoBase64 = null;
 function toast(m){ var t = el('toast'); t.textContent = m; t.classList.add('show'); setTimeout(function(){ t.classList.remove('show'); }, 3500); }
 function keyOf(){ return localStorage.getItem('xau_key') || localStorage.getItem('accessKey') || ''; }
+function pill(txt, cls){ var p = el('pill'); p.textContent = txt; p.className = 'pill' + (cls ? ' ' + cls : ''); }
 
 function paint(s) {
   var v = String(s.verdict || '').toUpperCase();
@@ -57,7 +131,11 @@ function paint(s) {
   el('tp1').textContent = (s.tp1 && Number(s.tp1)) ? s.tp1 : '—';
   el('tp2').textContent = (s.tp2 && Number(s.tp2)) ? s.tp2 : '—';
   el('rationale').textContent = s.rationale || '—';
-  el('photoResult').style.display = 'block';
+  el('pv2').textContent = e.textContent;
+  el('pc2').textContent = el('conf').textContent;
+  el('pe2').textContent = el('entry').textContent;
+  el('ps2').textContent = el('sl').textContent;
+  el('photoResult').style.display = 'flex';
 }
 
 var savedImg = localStorage.getItem('lastPhoto');
@@ -97,7 +175,8 @@ el('photoAnalyzeBtn').onclick = function () {
   if (!photoBase64) { toast('Upload or paste an image first'); return; }
   var btn = el('photoAnalyzeBtn');
   btn.disabled = true;
-  btn.textContent = 'ANALYZING...';
+  btn.textContent = 'WAIT';
+  pill('WORKING', 'on');
   fetch('/api/analyze', {
     method: 'POST',
     headers: { 'content-type': 'application/json', 'x-access-key': keyOf() },
@@ -111,9 +190,10 @@ el('photoAnalyzeBtn').onclick = function () {
       if (!j.signal || !j.signal.verdict) throw new Error('invalid AI response, try again');
       paint(j.signal);
       localStorage.setItem('lastPhotoResult', JSON.stringify(j.signal));
+      pill('DONE', '');
     })
-    .catch(function (e) { toast('Error: ' + e.message); })
-    .then(function () { btn.disabled = false; btn.textContent = 'ANALYZE PHOTO'; });
+    .catch(function (e) { toast('Error: ' + e.message); pill('IDLE', ''); })
+    .then(function () { btn.disabled = false; btn.textContent = 'ANALYZE'; });
 };
 
 el('clearBtn').onclick = function () {
@@ -124,6 +204,7 @@ el('clearBtn').onclick = function () {
   el('photoFile').value = '';
   el('photoResult').style.display = 'none';
   el('pvWrap').style.display = 'none';
+  pill('IDLE', '');
 };
 
 setInterval(function () {
@@ -132,6 +213,50 @@ setInterval(function () {
   if (s && img.getAttribute('src') !== s) { img.src = s; wrap.style.display = 'block'; }
   if (!s && wrap.style.display === 'block') { wrap.style.display = 'none'; img.removeAttribute('src'); }
 }, 500);
+</script>
+
+<script>
+(function(){
+  var c = document.getElementById('bg');
+  if (!c) return;
+  var x = c.getContext('2d');
+  var W = 0, H = 0, bars = [], off = 0, last = 0, price = 0.5;
+  var STEP = 13, WID = 5, SPEED = 0.28;
+  function make(){
+    var o = price;
+    price += (Math.random() - 0.5) * 0.05;
+    if (price < 0.15) price = 0.15;
+    if (price > 0.85) price = 0.85;
+    return { o: o, c: price, h: Math.max(o, price) + Math.random() * 0.03, l: Math.min(o, price) - Math.random() * 0.03 };
+  }
+  function resize(){
+    var r = c.getBoundingClientRect();
+    W = c.width = Math.max(1, Math.floor(r.width));
+    H = c.height = Math.max(1, Math.floor(r.height));
+    var need = Math.ceil(W / STEP) + 2;
+    while (bars.length < need) bars.push(make());
+  }
+  window.addEventListener('resize', resize);
+  setTimeout(resize, 60);
+  function frame(ts){
+    var dt = Math.min(60, ts - last); last = ts;
+    off += SPEED * dt / 16;
+    while (off >= STEP) { off -= STEP; bars.shift(); bars.push(make()); }
+    x.clearRect(0, 0, W, H);
+    for (var i = 0; i < bars.length; i++) {
+      var b = bars[i], cx = i * STEP - off;
+      var yO = H * (1 - b.o), yC = H * (1 - b.c), yH = H * (1 - b.h), yL = H * (1 - b.l);
+      var up = b.c >= b.o;
+      x.strokeStyle = up ? 'rgba(61,220,132,.6)' : 'rgba(239,95,109,.6)';
+      x.beginPath(); x.moveTo(cx + WID / 2, yH); x.lineTo(cx + WID / 2, yL); x.stroke();
+      x.fillStyle = up ? 'rgba(61,220,132,.35)' : 'rgba(239,95,109,.35)';
+      x.fillRect(cx, Math.min(yO, yC), WID, Math.abs(yC - yO) || 1);
+    }
+    requestAnimationFrame(frame);
+  }
+  if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>

@@ -263,9 +263,9 @@ if (pathname === '/api/stats') {
   try {
     const days = Math.min(365, Math.max(1, parseInt(u.searchParams.get('days')) || 30));
     const since = Date.now() - days * 86400000;
-    const rows = await require('./lib/store').listSince(since);
+    const rows = (await require('./lib/store').listSince(since) || []).filter(function (r) { return r.src === 'scan'; });
     const out = {};
-    (rows || []).forEach(function (x) {
+    rows.forEach(function (x) {
       const e = String(x.engine || 'ai');
       if (!out[e]) out[e] = { win: 0, loss: 0, open: 0, pending: 0, expired: 0 };
       const st = String(x.status || '');
@@ -355,6 +355,9 @@ if (pathname === '/api/chat' && req.method === 'POST') {
     send(res, 500, { error: e.message });
   }
 }).listen(PORT, () => console.log('http://localhost:' + PORT));
+
+const _trk = require('./lib/tracker');
+setInterval(function () { _trk.updateOpen().catch(function () {}); }, 60000);
 
 
 
