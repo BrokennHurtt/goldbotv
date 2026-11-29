@@ -259,6 +259,51 @@ if (pathname === '/api/track') {
   }
 }
 
+    if (pathname === '/api/export') {
+      try {
+        const days = Math.min(365, Math.max(1, parseInt(u.searchParams.get('days')) || 90));
+        const since = Date.now() - days * 86400000;
+        const rows = await require('./lib/store').listSince(since);
+        const only = u.searchParams.get('src') || 'scan';
+        const list = (rows || [])
+          .filter(function (r) { return only === 'all' || String(r.src || '') === only; })
+          .sort(function (a, b) { return Number(a.at) - Number(b.at); });
+        const head = ['id','at','symbol','tf','verdict','confidence','entry_low','entry_high','sl','tp1','tp2','status','filled_at','closed_at','result_r','src'];
+        const lines = [head.join(",")];
+        list.forEach(function (r) {
+          lines.push(head.map(function (k) {
+            var v = r[k];
+            if (k === 'at' && v) v = new Date(Number(v)).toISOString();
+            if (v === null || v === undefined) v = '';
+            var s2 = String(v).replace(/"/g, '""');
+            return /[",\n]/.test(s2) ? '"' + s2 + '"' : s2;
+          }).join(','));
+        });
+        var win = 0, loss = 0, opn = 0, pend = 0, exp = 0, sumR = 0;
+        list.forEach(function (r) {
+          var st = String(r.status || '');
+          if (st === 'win') { win++; sumR += Number(r.result_r) || 0; }
+          else if (st === 'loss') { loss++; sumR += Number(r.result_r) || -1; }
+          else if (st === 'open') opn++;
+          else if (st === 'pending') pend++;
+          else if (st === 'expired') exp++;
+        });
+        var closed = win + loss;
+        var wr = closed ? (win / closed * 100).toFixed(1) : '-';
+        lines.push("");
+        lines.push("# SUMMARY");
+        lines.push("# closed,win,loss,winrate_pct,total_R,avg_R,open,pending,expired");
+        lines.push("# " + [closed, win, loss, wr, sumR.toFixed(2), closed ? (sumR / closed).toFixed(3) : "-", opn, pend, exp].join(","));
+        res.writeHead(200, {
+          'content-type': 'text/csv; charset=utf-8',
+          'content-disposition': 'attachment; filename="goldbot-24-7-' + new Date().toISOString().slice(0,10) + '.csv"'
+        });
+        return res.end(lines.join('\n'));
+      } catch (e) {
+        return send(res, 500, { error: e.message });
+      }
+    }
+
 if (pathname === '/api/stats') {
   try {
     const days = Math.min(365, Math.max(1, parseInt(u.searchParams.get('days')) || 30));
