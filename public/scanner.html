@@ -66,6 +66,13 @@ header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-botto
 .ft{display:flex;align-items:center;justify-content:center;gap:16px;font-size:8.5px;letter-spacing:.16em;color:#333c47;margin-top:16px}
 .exp{border:1px solid #232323;color:#6b7686;text-decoration:none;border-radius:6px;padding:7px 13px;font-size:8.5px;letter-spacing:.12em}
 .exp:hover{border-color:#e8b64c;color:#e8b64c}
+/* fill-screen */
+@media (min-width:821px){
+  .app{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+  .grid{flex:1 1 0;min-height:0}
+  .card{min-height:0}
+  .log{overflow:auto}
+}
 </style>
 </head>
 <body>
