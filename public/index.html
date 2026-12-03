@@ -278,6 +278,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 
   function loadChart(){
     $('chsym').textContent = SYM+' - '+tf;
+  var _vr = null;
+  try { _vr = chart.timeScale().getVisibleRange(); } catch (e0) {}
     fetch('/api/chart?symbol='+SYM+'&tf='+tf).then(function(r){return r.json();})
       .then(function(j){ var d=norm(j); if(!d) return;
         candles=d; series.setData(d); chart.timeScale().fitContent(); })
