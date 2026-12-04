@@ -184,7 +184,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 
     <div class="big">
       <div><div class="bh">MACRO BIAS - H1</div><p class="bp" id="macro">-</p></div>
-      <div><div class="bh">TRIGGER - M15</div><p class="bp" id="trig">-</p></div>
+      <div><div class="bh">TRIGGER - <span id="trgtf">M15</span></div><p class="bp" id="trig">-</p></div>
     </div>
 
     <div class="small">
@@ -278,6 +278,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
 
   function loadChart(){
     $('chsym').textContent = SYM+' - '+tf;
+    try{if($('trgtf'))$('trgtf').textContent=tf;}catch(e){}
   var _vr = null;
   try { _vr = chart.timeScale().getVisibleRange(); } catch (e0) {}
     fetch('/api/chart?symbol='+SYM+'&tf='+tf).then(function(r){return r.json();})
@@ -343,7 +344,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('tp1').textContent=fmt(tp1,dec);
     if($('tp2')) $('tp2').textContent=fmt(tp2,dec);
 
-    if(s.valid_until){ try{ $('exp').textContent=expTxt(s.valid_until); }catch(e2){} }
+    if(s.valid_until){ try{ $('exp').textContent=String(expTxt(s.valid_until)).replace(/^in\s+/i,''); }catch(e2){} }
     var _m=(lo+hi)/2, _k=Math.abs(_m-sl), _w=Math.abs(tp1-_m);
     $('rr').textContent=(_k>0&&_w>0)?'1:'+(_w/_k).toFixed(2):'-';
 
@@ -1057,6 +1058,38 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', add);
   else add();
+})();
+</script>
+<script>
+(function(){
+  var on=false;
+  function paint(){
+    var b=document.getElementById('flipBtn'); if(!b)return;
+    b.textContent='FLIP '+(on?'ON':'OFF');
+    b.style.background=on?'rgba(61,220,132,.14)':'#14161d';
+    b.style.borderColor=on?'rgba(61,220,132,.5)':'#2a2f3a';
+    b.style.color=on?'#3ddc84':'#8b98aa';
+  }
+  function build(){
+    if(document.getElementById('flipBtn'))return;
+    var b=document.createElement('button');
+    b.id='flipBtn';
+    b.style.cssText='font:700 10px/1 -apple-system,Segoe UI,Roboto,Arial,sans-serif;letter-spacing:.08em;padding:5px 9px;border-radius:7px;border:1px solid #2a2f3a;background:#14161d;color:#8b98aa;cursor:pointer;margin-left:8px;vertical-align:middle';
+    b.onclick=function(){
+      var next=!on; b.disabled=true;
+      fetch('/api/flip',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({on:next})})
+        .then(function(r){return r.json()})
+        .then(function(j){on=!!j.fastFlip;paint()})
+        .catch(function(){})
+        .then(function(){b.disabled=false});
+    };
+    var tfs=document.getElementById('tfs');
+    if(tfs&&tfs.parentNode){ tfs.parentNode.insertBefore(b,tfs.nextSibling); }
+    else { b.style.position='fixed';b.style.right='14px';b.style.bottom='14px';b.style.zIndex='99999';document.body.appendChild(b); }
+    paint();
+  }
+  fetch('/api/flip',{cache:'no-store'}).then(function(r){return r.json()})
+    .then(function(j){on=!!j.fastFlip}).catch(function(){}).then(build);
 })();
 </script>
 </body>

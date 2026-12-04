@@ -250,6 +250,18 @@ if (pathname === '/api/free') {
   }
 }
 
+if (pathname === '/api/flip') {
+  if (req.method === 'GET') return send(res, 200, { fastFlip: String(process.env.FAST_FLIP || '') === '1' });
+  try {
+    const b = await body(req);
+    const on = (b && (b.on === true || b.on === 1 || b.on === '1'));
+    process.env.FAST_FLIP = on ? '1' : '0';
+    return send(res, 200, { ok: true, fastFlip: on });
+  } catch (e) {
+    return send(res, 500, { error: 'flip: ' + String((e && e.message) || e) });
+  }
+}
+
 if (pathname === '/api/track') {
   try {
     const tr = await require('./lib/tracker').updateOpen();
