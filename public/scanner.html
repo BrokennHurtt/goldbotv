@@ -71,7 +71,7 @@ header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-botto
   .app{height:100vh;height:100dvh;min-height:0;overflow:hidden}
   .grid{flex:1 1 0;min-height:0}
   .card{min-height:0}
-  .log{overflow:auto}
+  .log{overflow:auto}.log .why{color:#5d6b7a;font-size:10px;line-height:1.4;padding:0 0 3px 2px}
 }
 </style>
 </head>
@@ -215,7 +215,7 @@ header{display:flex;align-items:center;gap:12px;padding-bottom:16px;border-botto
       $('log').innerHTML = log.slice().reverse().map(function(e){
         var cls = e.action==='alert'?'a':e.action==='triggered'?'t':e.action==='held'?'n':'w';
         var tag = e.action==='alert'?'ALERT':e.action==='triggered'?'HIT':e.action==='held'?'HELD':e.action==='skipped'?'SKIP':'';
-        return '<div><span class="w">'+hms(e.at)+'</span> &nbsp;'+(e.v||'-')+'&nbsp; <span class="w">'+(e.score||0)+'</span> &nbsp;<span class="'+cls+'">'+tag+'</span></div>';
+        return '<div><span class="w">'+hms(e.at)+'</span> &nbsp;'+(e.v||'-')+'&nbsp; <span class="w">'+(e.score||0)+'</span> &nbsp;<span class="'+cls+'">'+tag+'</span></div>'+(e.why?'<div class="why">'+e.why+'</div>':'');
       }).join('');
     }
   }
