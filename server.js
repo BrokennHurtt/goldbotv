@@ -278,7 +278,7 @@ if (pathname === '/api/track') {
         const rows = await require('./lib/store').listSince(since);
         const only = u.searchParams.get('src') || 'scan';
         const list = (rows || [])
-          .filter(function (r) { return only === 'all' || String(r.src || '') === only; })
+          .filter(function (r) { return (only === 'all' || String(r.src || '') === only) && (r.src !== 'scan' || r.sent === true); })
           .sort(function (a, b) { return Number(a.at) - Number(b.at); });
         const head = ['id','at','symbol','tf','verdict','confidence','entry_low','entry_high','sl','tp1','tp2','status','filled_at','closed_at','result_r','src'];
         const lines = [head.join(",")];
@@ -320,7 +320,7 @@ if (pathname === '/api/stats') {
   try {
     const days = Math.min(365, Math.max(1, parseInt(u.searchParams.get('days')) || 30));
     const since = Date.now() - days * 86400000;
-    const rows = (await require('./lib/store').listSince(since) || []).filter(function (r) { return r.src === 'scan'; });
+    const rows = (await require('./lib/store').listSince(since) || []).filter(function (r) { return r.src === 'scan' && r.sent === true; });
     const out = {};
     rows.forEach(function (x) {
       const e = String(x.engine || 'ai');
@@ -413,8 +413,19 @@ if (pathname === '/api/chat' && req.method === 'POST') {
   }
 }).listen(PORT, () => console.log('http://localhost:' + PORT));
 
+
+const _telegram = require('./lib/telegram');
+
+if (process.env.TELEGRAM_WORKER !== '0') {
+  _telegram.start();
+}
+
 const _trk = require('./lib/tracker');
-setInterval(function () { _trk.updateOpen().catch(function () {}); }, 60000);
+setInterval(function () {
+  _trk.updateOpen().catch(function (e) {
+    console.error('[tracker scheduler]', e.message);
+  });
+}, 5000);
 
 
 
