@@ -4,6 +4,7 @@ require('dotenv').config();
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { randomUUID } = require('node:crypto');
 
 function loadEnv() {
   const p = path.join(__dirname, '.env');
@@ -88,6 +89,10 @@ const DAILY_CAP = Number(process.env.DAILY_CAP || 60);
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon' };
 
 const CACHE = new Map();
+const ANALYSIS_IN_FLIGHT = new Map();
+const ANALYSIS_RECEIPTS = new Map();
+const ANALYSIS_RECEIPT_MS = 24 * 60 * 60 * 1000;
+const MAX_ANALYSIS_RECEIPTS = 2048;
 let callsToday = 0;
 let dayStamp = new Date().toDateString();
 
@@ -103,6 +108,122 @@ function body(req) {
     req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch (e) { no(e); } });
     req.on('error', no);
   });
+}
+
+const ANALYSIS_ERRORS = {
+  AI_OUTPUT_LIMIT: [502, 'AI output token limit reached before a complete result was available.'],
+  AI_INVALID_RESPONSE: [502, 'AI returned an incomplete or invalid response.'],
+  AI_TIMEOUT: [504, 'AI request timed out.'],
+  AI_CONNECTION_INTERRUPTED: [502, 'Connection to the AI provider was interrupted.'],
+  AI_PROVIDER_UNAVAILABLE: [503, 'AI provider is unavailable.'],
+  AI_QUOTA: [429, 'AI provider quota exceeded.'],
+  ANALYSIS_QUOTA: [429, 'Daily AI analysis quota exceeded.'],
+  ANALYSIS_UNAVAILABLE: [503, 'Website analysis is unavailable.'],
+  ANALYSIS_UNKNOWN: [404, 'The previous analysis result is unavailable.'],
+  ANALYSIS_ID_INVALID: [400, 'Invalid analysis request ID.'],
+  ANALYSIS_ID_CONFLICT: [409, 'Analysis request ID belongs to another symbol.']
+};
+
+function analysisError(code, billingUncertain = false) {
+  const [status, error] = ANALYSIS_ERRORS[code];
+  return { status, payload: { error, code, billingUncertain } };
+}
+
+function analysisRequestId(value) {
+  return typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
+    ? value.toLowerCase() : null;
+}
+
+function beginAnalysis(symbol, requestId) {
+  const started = Date.now();
+  const operation = { symbol, requestId, finishedAt: null };
+  ANALYSIS_IN_FLIGHT.set(symbol, operation);
+  operation.promise = (async () => {
+    try {
+      const market = await require('./lib/market').getCandles(symbol, 'M15', 80);
+      const data = await require('./lib/analyze').analyze(symbol, null, {
+        requestId, textOnly: require('./lib/quality').assess(market).level === 'choppy'
+      });
+      const result = { status: 200, payload: data };
+      CACHE.set(symbol, { at: Date.now(), data, requestId });
+      return result;
+    } catch (error) {
+      const code = Object.hasOwn(ANALYSIS_ERRORS, error?.code) ? error.code : 'ANALYSIS_UNAVAILABLE';
+      return analysisError(code, error?.billingUncertain === true);
+    }
+  })().then(result => {
+    operation.result = result;
+    operation.finishedAt = Date.now();
+    ANALYSIS_IN_FLIGHT.delete(symbol);
+    console.log('[website-ai-operation]', JSON.stringify({
+      requestId, httpStatus: result.status, errorCode: result.payload.code,
+      latencyMs: operation.finishedAt - started
+    }));
+    return result;
+  });
+  return operation;
+}
+
+function sendAnalysis(res, requestId, outcome, reuse, originalRequestId) {
+  console.log('[website-ai-delivery]', JSON.stringify({
+    requestId, originalRequestId, httpStatus: outcome.status,
+    errorCode: outcome.payload.code, reuse, disconnected: res.destroyed
+  }));
+  if (res.destroyed || res.writableEnded) return;
+  return send(res, outcome.status, { ...outcome.payload, requestId });
+}
+
+function lookupAnalysis(req, res) {
+  const requestId = analysisRequestId(req.headers['x-analysis-request-id']);
+  const operation = ANALYSIS_RECEIPTS.get(requestId);
+  if (!requestId) return sendAnalysis(res, undefined, analysisError('ANALYSIS_ID_INVALID'), 'lookup');
+  if (!operation || (operation.finishedAt !== null && Date.now() - operation.finishedAt >= ANALYSIS_RECEIPT_MS))
+    return sendAnalysis(res, requestId, analysisError('ANALYSIS_UNKNOWN', true), 'lookup');
+  const outcome = operation.result || { status: 202, payload: { processing: true } };
+  return sendAnalysis(res, requestId, outcome, 'lookup', operation.requestId);
+}
+
+async function websiteAnalysis(req, res, symbol) {
+  const supplied = req.headers['x-analysis-request-id'];
+  const requestId = supplied === undefined ? randomUUID() : analysisRequestId(supplied);
+  if (!requestId) return sendAnalysis(res, undefined, analysisError('ANALYSIS_ID_INVALID'), 'new');
+
+  for (const [id, operation] of ANALYSIS_RECEIPTS) {
+    if (operation.finishedAt !== null && Date.now() - operation.finishedAt >= ANALYSIS_RECEIPT_MS)
+      ANALYSIS_RECEIPTS.delete(id);
+  }
+  const previous = ANALYSIS_RECEIPTS.get(requestId);
+  if (previous) {
+    if (previous.symbol !== symbol) return sendAnalysis(res, requestId, analysisError('ANALYSIS_ID_CONFLICT'), 'receipt');
+    return sendAnalysis(res, requestId, await previous.promise, 'receipt', previous.requestId);
+  }
+  if (ANALYSIS_RECEIPTS.size >= MAX_ANALYSIS_RECEIPTS)
+    return sendAnalysis(res, requestId, analysisError('ANALYSIS_UNAVAILABLE'), 'capacity');
+
+  const active = ANALYSIS_IN_FLIGHT.get(symbol);
+  if (active) {
+    ANALYSIS_RECEIPTS.set(requestId, active);
+    return sendAnalysis(res, requestId, await active.promise, 'in-flight', active.requestId);
+  }
+
+  const force = /[?&]force=1(?:&|$)/.test(req.url);
+  const hit = CACHE.get(symbol);
+  if (!force && hit && Date.now() - hit.at < 300000) {
+    const outcome = { status: 200, payload: { ...hit.data, cached: true } };
+    ANALYSIS_RECEIPTS.set(requestId, {
+      symbol, requestId: hit.requestId, finishedAt: Date.now(), result: outcome, promise: Promise.resolve(outcome)
+    });
+    return sendAnalysis(res, requestId, outcome, 'cache', hit.requestId);
+  }
+
+  const today = new Date().toDateString();
+  if (today !== dayStamp) { dayStamp = today; callsToday = 0; }
+  if (callsToday >= DAILY_CAP) return sendAnalysis(res, requestId, analysisError('ANALYSIS_QUOTA'), 'quota');
+  callsToday++;
+  const operation = beginAnalysis(symbol, requestId);
+  ANALYSIS_RECEIPTS.set(requestId, operation);
+  return sendAnalysis(res, requestId, await operation.promise, 'new');
 }
 
 const TF_MAP = { '5m': 'M5', '15m': 'M15', '30m': 'M30', '1h': 'H1', '4h': 'H4', '1d': 'D1' };
@@ -328,28 +449,20 @@ if (pathname === '/api/chart') {
       return send(res, 200, { candles: candles });
     }
 
+    if (pathname === '/api/analyze' && req.method === 'GET') return lookupAnalysis(req, res);
+
     if (pathname === '/api/analyze' && req.method === 'POST') {
       const rb = await body(req);
       const s = (rb.symbol || 'XAUUSD').toUpperCase();
       const img = rb.image || null;
+      if (!img) return websiteAnalysis(req, res, s);
 
       const today = new Date().toDateString();
       if (today !== dayStamp) { dayStamp = today; callsToday = 0; }
       if (callsToday >= DAILY_CAP) return send(res, 429, { error: 'daily cap reached (' + DAILY_CAP + ')' });
 
-      const force = /[?&]force=1/.test(req.url);
-    let ck = s;
-
-      if (img) { ck = s + '#img:' + require('crypto').createHash('sha1').update(String(img)).digest('hex').slice(0, 16); }
-
-      if (!img) {
-        const hit = CACHE.get(ck);
-        if (!force && hit && Date.now() - hit.at < (img ? 30000 : 300000)) return send(res, 200, Object.assign({}, hit.data, { cached: true }));
-      }
-
       callsToday++;
       const data = await require('./lib/analyze').analyze(s, img, { textOnly: (await require('./lib/quality').assess(await require('./lib/market').getCandles(s, 'M15', 80))).level === 'choppy' });
-      CACHE.set(ck, { at: Date.now(), data: data });
       return send(res, 200, data);
     }
 

@@ -383,17 +383,81 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('lat').textContent=(t0?((Date.now()-t0)/1000).toFixed(1)+'s':'-');
   }
 
-  function run(){
-    var b=$('go'); b.disabled=true; b.textContent='Analyzing-';
-    $('err').classList.remove('on'); t0=Date.now();
-    var tk=setInterval(function(){ b.textContent='Analyzing '+((Date.now()-t0)/1000).toFixed(0)+'s'; },500);
-    fetch('/api/analyze',{method:'POST',headers:{'content-type':'application/json','x-access-key':(localStorage.getItem('pujix_key')||'')},
-      body:JSON.stringify({symbol:SYM})})
-      .then(function(r){return r.json();})
-      .then(function(d){ if(d.error) throw new Error(d.error); apply(d);plainBox(d); })
-      .catch(function(e){ $('err').textContent=e.message||String(e); $('err').classList.add('on');
-        $('lat').textContent=((Date.now()-t0)/1000).toFixed(1)+'s'; })
-      .then(function(){ clearInterval(tk); b.disabled=false; b.textContent='Analyze'; });
+  var analysisPendingIds = Object.create(null);
+
+  function analysisReceipt(symbol, id) {
+    var key = 'pujix_analysis_request_' + symbol;
+    if (id === undefined) {
+      try { return sessionStorage.getItem(key) || analysisPendingIds[symbol]; }
+      catch (_) { return analysisPendingIds[symbol]; }
+    }
+    analysisPendingIds[symbol] = id;
+    try {
+      if (id) sessionStorage.setItem(key, id);
+      else sessionStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  async function run(){
+    var b = $('go');
+    if (b.disabled) return;
+    var symbol = SYM;
+    var existing = analysisReceipt(symbol);
+    var id = existing || crypto.randomUUID();
+    analysisReceipt(symbol, id);
+    b.disabled = true;
+    b.textContent = existing ? 'Checking result' : 'Analyzing-';
+    $('err').classList.remove('on');
+    t0 = Date.now();
+    var tk = setInterval(function(){
+      b.textContent = (existing ? 'Checking ' : 'Analyzing ') + ((Date.now() - t0) / 1000).toFixed(0) + 's';
+    }, 500);
+    var errorText = '';
+    var uncertain = false;
+    try {
+      var options = {
+        method: existing ? 'GET' : 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-access-key': localStorage.getItem('pujix_key') || '',
+          'x-analysis-request-id': id
+        }
+      };
+      if (!existing) options.body = JSON.stringify({symbol: symbol});
+      var response = await fetch('/api/analyze', options);
+      var data = await response.json();
+      if (response.status === 202 && data.processing) {
+        errorText = 'Analysis is still running. Analyze will check the same request.';
+      } else if (data.requestId !== id) {
+        if (response.status === 401) {
+          errorText = 'Website authentication required.';
+          uncertain = Boolean(existing);
+        } else {
+          errorText = 'Connection interrupted. Analyze will check the saved request.';
+          uncertain = true;
+        }
+      } else if (!response.ok || data.error) {
+        errorText = data.error || 'Website analysis is unavailable.';
+        uncertain = data.billingUncertain === true;
+        analysisReceipt(symbol, null);
+      } else {
+        apply(data);
+        plainBox(data);
+        analysisReceipt(symbol, null);
+      }
+    } catch (_) {
+      errorText = 'Connection interrupted or response unreadable. Analyze will check the saved request.';
+      uncertain = true;
+    } finally {
+      if (errorText) {
+        $('err').textContent = errorText + ' Request ID: ' + id + (uncertain ? ' Billing status is unknown.' : '');
+        $('err').classList.add('on');
+        $('lat').textContent = ((Date.now() - t0) / 1000).toFixed(1) + 's';
+      }
+      clearInterval(tk);
+      b.disabled = false;
+      b.textContent = 'Analyze';
+    }
   }
   $('go').onclick=function(){ if(!localStorage.getItem('pujix_key')){ if(window.showKey) window.showKey(); return; } run(); };
 
@@ -701,21 +765,6 @@ document.querySelectorAll('.bh').forEach(function(h){
 
 
 <script src="/keypaste.js"></script>
-<script>
-(function(){
-  var f = window.fetch;
-  window.fetch = function(u, o){
-    var isA = String(u).indexOf('/api/analyze') > -1;
-    return f.apply(this, arguments).then(function(r){
-      if (isA && r.status >= 500) throw new Error('AI busy, please retry');
-      return r;
-    }, function(err){
-      if (isA) throw new Error('AI busy, please retry');
-      throw err;
-    });
-  };
-})();
-</script>
 <script>
 function plainBox(o){try{if(!o)return'';var S=(o.signal&&typeof o.signal==='object')?o.signal:o;var v=String(S.verdict||o.signal||o.verdict||'').toUpperCase();var m=(S.macro&&typeof S.macro==='object')?S.macro:{};var st=String(m.stance||'');var e=(S.entry&&typeof S.entry==='object')?S.entry:{};function g(n){var x=Number(n);return x?x.toFixed(2):'-';}var sl=g(S.stop_loss),t1=g(S.tp1),t2=g(S.tp2),lo=g(e.low),hi=g(e.high);var t;if(v.indexOf('BUY')>-1){t='<div class="plain p-buy"><b>WHY:</b> Direction UP'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then BUY. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else if(v.indexOf('SELL')>-1){t='<div class="plain p-sell"><b>WHY:</b> Direction DOWN'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then SELL. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else{t='<div class="plain p-wait"><b>WHY:</b> no clear direction<br><b>WHAT TO DO:</b> wait for a cleaner setup</div>';}var H=document.getElementById('pb');var made=false;if(!H){H=document.createElement('div');H.id='pb';made=true;}H.innerHTML=t;if(made){try{var R=document.querySelector('.rr'),C=R;while(C&&C.parentElement&&C.parentElement.tagName!=='BODY'&&C.parentElement.textContent.indexOf('MACRO BIAS')<0){C=C.parentElement;}(C||document.body).appendChild(H);}catch(z){document.body.appendChild(H);}}return t;}catch(x){return'';}}
 </script>
