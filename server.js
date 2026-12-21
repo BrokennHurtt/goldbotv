@@ -114,6 +114,11 @@ const ANALYSIS_ERRORS = {
   AI_OUTPUT_LIMIT: [502, 'AI output token limit reached before a complete result was available.'],
   AI_INVALID_RESPONSE: [502, 'AI returned an incomplete or invalid response.'],
   AI_TIMEOUT: [504, 'AI request timed out.'],
+  AI_PROVIDER_TIMEOUT: [504, 'The AI provider returned a gateway timeout.'],
+  AI_PROVIDER_AUTH: [503, 'The AI provider refused authentication. Contact the Website administrator.'],
+  MARKET_CLOSED: [503, 'Market is closed for the weekend. Try after reopening.'],
+  MARKET_DATA_UNAVAILABLE: [503, 'Current market quote is unavailable. No AI request was sent.'],
+  MARKET_DATA_STALE: [503, 'Market quote or candle timestamps are stale or inconsistent. No AI request was sent.'],
   AI_CONNECTION_INTERRUPTED: [502, 'Connection to the AI provider was interrupted.'],
   AI_PROVIDER_UNAVAILABLE: [503, 'AI provider is unavailable.'],
   AI_QUOTA: [429, 'AI provider quota exceeded.'],
@@ -135,16 +140,17 @@ function analysisRequestId(value) {
     ? value.toLowerCase() : null;
 }
 
-function beginAnalysis(symbol, requestId) {
+function beginAnalysis(symbol, requestId, cachedData) {
   const started = Date.now();
   const operation = { symbol, requestId, finishedAt: null };
   ANALYSIS_IN_FLIGHT.set(symbol, operation);
   operation.promise = (async () => {
     try {
-      const market = await require('./lib/market').getCandles(symbol, 'M15', 80);
-      const data = await require('./lib/analyze').analyze(symbol, null, {
-        requestId, textOnly: require('./lib/quality').assess(market).level === 'choppy'
-      });
+      if (cachedData) {
+        await require('./lib/analyze').checkWebsiteMarket(symbol);
+        return { status: 200, payload: cachedWebsitePreview(cachedData, Date.now()) };
+      }
+      const data = await require('./lib/analyze').analyze(symbol, null, { requestId });
       const result = { status: 200, payload: data };
       CACHE.set(symbol, { at: Date.now(), data, requestId });
       return result;
@@ -174,6 +180,28 @@ function sendAnalysis(res, requestId, outcome, reuse, originalRequestId) {
   return send(res, outcome.status, { ...outcome.payload, requestId });
 }
 
+function historicalReceipt(outcome) {
+  return outcome.status === 200
+    ? { ...outcome, payload: { ...outcome.payload, historical: true } } : outcome;
+}
+
+function cachedWebsitePreview(data, now) {
+  const signal = data.signal;
+  const executable = signal?.pending || ['BUY', 'SELL'].includes(signal?.verdict);
+  if (!executable) return { ...data, cached: true, historical: true };
+  const validUntil = (signal.pending || signal).valid_until;
+  const expired = !Number.isFinite(validUntil) || validUntil <= now;
+  // The Website bridge does not identify an authoritative broker session.
+  // A cache hit must never re-publish an earlier executable order as live.
+  return { ...data, cached: true, historical: true, signal: {
+    ...signal, verdict: 'WAIT', pending: null, entry: { low: 0, high: 0, type: 'limit' },
+    entry_low: 0, entry_high: 0, sl: 0, stop_loss: 0, tp1: 0, tp2: 0, rr_tp1: 0, rr_tp2: 0,
+    invalidation: '', engines_agree: false, tp1_adjusted: false,
+    rationale: expired ? 'Cached analysis has expired. No executable setup.' :
+      'Cached analysis is historical. No executable setup was reissued.'
+  } };
+}
+
 function lookupAnalysis(req, res) {
   const requestId = analysisRequestId(req.headers['x-analysis-request-id']);
   const operation = ANALYSIS_RECEIPTS.get(requestId);
@@ -181,7 +209,7 @@ function lookupAnalysis(req, res) {
   if (!operation || (operation.finishedAt !== null && Date.now() - operation.finishedAt >= ANALYSIS_RECEIPT_MS))
     return sendAnalysis(res, requestId, analysisError('ANALYSIS_UNKNOWN', true), 'lookup');
   const outcome = operation.result || { status: 202, payload: { processing: true } };
-  return sendAnalysis(res, requestId, outcome, 'lookup', operation.requestId);
+  return sendAnalysis(res, requestId, historicalReceipt(outcome), 'lookup', operation.requestId);
 }
 
 async function websiteAnalysis(req, res, symbol) {
@@ -196,7 +224,7 @@ async function websiteAnalysis(req, res, symbol) {
   const previous = ANALYSIS_RECEIPTS.get(requestId);
   if (previous) {
     if (previous.symbol !== symbol) return sendAnalysis(res, requestId, analysisError('ANALYSIS_ID_CONFLICT'), 'receipt');
-    return sendAnalysis(res, requestId, await previous.promise, 'receipt', previous.requestId);
+    return sendAnalysis(res, requestId, historicalReceipt(await previous.promise), 'receipt', previous.requestId);
   }
   if (ANALYSIS_RECEIPTS.size >= MAX_ANALYSIS_RECEIPTS)
     return sendAnalysis(res, requestId, analysisError('ANALYSIS_UNAVAILABLE'), 'capacity');
@@ -210,11 +238,9 @@ async function websiteAnalysis(req, res, symbol) {
   const force = /[?&]force=1(?:&|$)/.test(req.url);
   const hit = CACHE.get(symbol);
   if (!force && hit && Date.now() - hit.at < 300000) {
-    const outcome = { status: 200, payload: { ...hit.data, cached: true } };
-    ANALYSIS_RECEIPTS.set(requestId, {
-      symbol, requestId: hit.requestId, finishedAt: Date.now(), result: outcome, promise: Promise.resolve(outcome)
-    });
-    return sendAnalysis(res, requestId, outcome, 'cache', hit.requestId);
+    const operation = beginAnalysis(symbol, requestId, hit.data);
+    ANALYSIS_RECEIPTS.set(requestId, operation);
+    return sendAnalysis(res, requestId, await operation.promise, 'cache', hit.requestId);
   }
 
   const today = new Date().toDateString();
