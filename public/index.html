@@ -180,7 +180,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
       <div class="lvi"><div class="lh">TP 1</div><div class="lvv" id="tp1" style="color:var(--grn)">-</div>
         <button class="cp" data-c="tp1">COPY</button></div>
       <div class="lvi"><div class="lh">TP 2</div><div class="lvv" id="tp2" style="color:var(--grn)"></div><button class="cp" data-c="tp2">COPY</button></div>
-  <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span></div>
+  <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span><span class="mobile-validity" hidden>Validity <b id="mobile-validity">-</b></span></div>
     </div>
 
     <div class="big">
@@ -192,6 +192,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
       <div><div class="bh">INVALIDATION</div><p class="bp" id="inv">-</p></div>
       <div><div class="bh">SOURCE</div><p class="bp" id="src" style="color:#5b6879">-</p></div>
     </div>
+
+    <div class="mobile-rationale" hidden><div class="bh">Rationale</div><p class="bp" id="mobile-rationale">-</p></div>
 
     <div class="clock">
       <div class="dt"><span class="m" id="cMon">-</span><span class="d" id="cDay">-</span></div>
@@ -353,6 +355,17 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('macro').innerHTML='<b>'+esc(cap)+' -</b> '+esc((s.macro&&s.macro.text)||'');
     $('trig').textContent = (isPend ? (p.trigger||s.rationale||'-') : (s.rationale||'-')) + (isPend ? ' · arms when price ' + (String(p.side).indexOf('BUY')===0 ? 'falls into ' : 'rallies into ') + fmt(lo,dec) + '–' + fmt(hi,dec) : '');
     $('inv').textContent=s.invalidation||'-';
+    $('mobile-rationale').textContent=s.rationale||'-';
+    var validityMinutes=isPend && p.valid_minutes!=null ? p.valid_minutes : s.valid_minutes;
+    var expiry=s.valid_until ? new Date(s.valid_until) : null;
+    var validText=Number(validityMinutes)>0 ? Number(validityMinutes)+' min' : '';
+    if(expiry && Number.isFinite(expiry.getTime())){
+      var until=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Phnom_Penh',day:'2-digit',month:'short',
+        hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(expiry);
+      validText+=(validText?' · ':'')+'Until '+until+' UTC+7';
+    }
+    $('mobile-validity').textContent=validText||'-';
+    $('exp').parentElement.classList.toggle('mobile-no-expiry',!expiry||!Number.isFinite(expiry.getTime()));
     var _eng=(d.engine==='free'?'FREE':d.engine==='scalp'?'SCALP':(/screenshot/i.test(String(d.source||''))?'PHOTO':'AI')); $('src').textContent='['+_eng+'] '+(d.source||'live')+' - '+SYM+' - '+tf+' - '+(s.valid_until?expTxt(s.valid_until):'');
 
     var ref=Number(d.price)||lo;
@@ -1136,11 +1149,72 @@ document.addEventListener('DOMContentLoaded', function () {
     var tfs=document.getElementById('tfs');
     if(tfs&&tfs.parentNode){ tfs.parentNode.insertBefore(b,tfs.nextSibling); }
     else { b.style.position='fixed';b.style.right='14px';b.style.bottom='14px';b.style.zIndex='99999';document.body.appendChild(b); }
+    /* Mobile chart placement */
+    var mobileChart = matchMedia("(max-width: 640px)");
+    var home = document.createComment("flip-position");
+    b.parentNode.insertBefore(home, b);
+    function placeFlip() {
+      var chartHead = document.querySelector(".chead");
+      if (mobileChart.matches && chartHead) chartHead.appendChild(b);
+      else if (home.parentNode) home.parentNode.insertBefore(b, home.nextSibling);
+    }
+    placeFlip();
+    if (mobileChart.addEventListener) mobileChart.addEventListener("change", placeFlip);
     paint();
   }
   fetch('/api/flip',{cache:'no-store'}).then(function(r){return r.json()})
     .then(function(j){on=!!j.fastFlip}).catch(function(){}).then(build);
 })();
 </script>
+<style id="mobile-gold-layout">
+@media (max-width:640px) {
+  html,body{overflow-x:hidden;overflow-y:auto;background:#0d1016}
+  .app{width:100%;min-width:0;padding:0 10px 14px;gap:10px;background:#0d1016}
+  .tb{grid-template-columns:repeat(6,minmax(0,1fr));padding:12px 0;gap:8px;background:transparent}
+  .tb .logo{grid-column:1/4;color:#f0c46e;font-size:13px;letter-spacing:.08em}
+  .tb .sym{grid-column:4/6;font-size:10px}
+  .tb .mktchip.on{grid-column:1/-1;white-space:normal;overflow-wrap:anywhere}
+  .tb .mktchip:not(.on){display:none}
+  .tb a[href="/scanner.html"],.tb #freeBtn,.tb #go{grid-column:span 2;min-height:36px}
+  .tb .pill{margin:0}
+  .chart{width:100%;height:clamp(280px,47vh,360px)!important;min-height:0!important;
+    border:1px solid #293140;border-radius:14px;background:#131722!important}
+  #chart{width:100%;min-width:0;flex:1;height:auto!important;min-height:0!important}
+  .chead{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:9px;background:#171d28}
+  .chead .s2{flex:1 0 52%;font-size:11px}
+  .chead .tf.inchart{order:2;display:flex;flex:1 1 auto;width:auto;margin:0;padding:0;border:0;gap:4px;overflow:visible}
+  .chead .tf b{padding:6px 7px;white-space:nowrap}
+  .chead #flipBtn{order:3;margin-left:0!important;white-space:nowrap}
+  .band{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:8px;padding:10px;
+    border:1px solid #293140;border-radius:16px;background:#121722;min-width:0}
+  .band>div{min-width:0}
+  .band .wait{order:0;min-height:48px;border-radius:10px;background:#191f2b}
+  .band .lv{order:1;grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:6px;
+    padding:0!important;background:none}
+  .band .lvi{grid-column:span 2;min-width:0;padding:8px!important;border:1px solid #293140!important;
+    border-radius:9px;background:#171d28}
+  .band .lvi:nth-child(-n+2){grid-column:span 3}
+  .band .lh,.band .lvv{overflow-wrap:anywhere}
+  .band .cp{margin-top:5px;min-height:24px;max-width:100%}
+  .band #cpPlan,.band .lfoot{grid-column:1/-1;margin:0!important}
+  .band .lfoot{display:flex;flex-wrap:wrap;gap:5px 12px;line-height:1.5}
+  .band .mobile-validity{display:inline}
+  .band .mobile-no-expiry{display:none}
+  #mdet{display:none}
+  .band .big,.band .small{display:contents!important}
+  .band :is(.big,.small)>div,.band .mobile-rationale{margin:0;background:#171d28;border:1px solid #293140;
+    padding:10px!important;border-radius:9px;min-width:0}
+  .band .big>div:has(#trig){order:2;border-left:2px solid #e9bd65}
+  .band .small>div:has(#inv){order:3;border-left:2px solid #ef5350}
+  .band .mobile-rationale{display:block;order:4}
+  .band .big>div:has(#macro){order:5}
+  .band .small>div:has(#src){order:6}
+  .band .bh{color:#e9bd65;padding:0!important;border:0;cursor:default;justify-content:flex-start;margin-bottom:5px!important}
+  .band .bh::after{content:none}
+  .band .big>div:has(#trig) .bh::before{content:"ENTRY ";white-space:pre}
+  .band .bp{display:block;padding:0!important;white-space:normal;overflow-wrap:anywhere;line-height:1.5}
+  .ft{flex-wrap:wrap;overflow-wrap:anywhere}
+}
+</style>
 </body>
 </html>
