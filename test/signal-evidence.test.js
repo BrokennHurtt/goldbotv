@@ -16,7 +16,7 @@ const date = Date.parse('2026-12-21T12:00:03Z');
 const spans = { M15: 900, H1: 3600, H4: 14400 };
 const copied = value => JSON.parse(JSON.stringify(value));
 
-test('engine records the actual first tied FVG, invalidation, raw consumed bars and stop anchor without changing output', async () => {
+test('engine records the actual eligible tied FVG after Variant B invalidation, raw consumed bars and stop anchor without changing output', async () => {
   const calls = [];
   const candles = Object.fromEntries(Object.entries(spans).map(([tf, span]) => {
     const first = Math.floor(date / 1000 / span) * span - span * 200;
@@ -48,9 +48,9 @@ test('engine records the actual first tied FVG, invalidation, raw consumed bars 
   assert.deepEqual(data.inputs.frames.map(f=>[f.timeframe,f.provider,f.source_symbol,f.candles.length]),
     [['M15','mt5','XAUUSD',200],['H1','mt5','XAUUSD',200],['H4','twelvedata','XAU/USD',200]]);
   const zone = data.setup_evidence;
-  assert.deepEqual([zone.low,zone.high,zone.valid,zone.touched],[104,106,false,true]);
-  assert.deepEqual(zone.formation_candles,candles.M15.slice(194,197));
-  assert.deepEqual(zone.first_invalidation_candle,candles.M15[197]);
+  assert.deepEqual([zone.low,zone.high,zone.valid,zone.touched],[104,107,true,true]);
+  assert.deepEqual(zone.formation_candles,candles.M15.slice(195,198));
+  assert.equal(zone.first_invalidation_candle,null);
   assert.equal(data.risk_evidence.atr,10);
   assert.equal(data.risk_evidence.unclamped_sl,data.risk_evidence.sl_anchor+1.5);
 });
