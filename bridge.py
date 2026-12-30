@@ -88,22 +88,22 @@ async def throttle():
             await asyncio.sleep(wait)
         LAST_REQ[0] = time.time()
 
-def _get(host, path):
+def _get(host, path, timeout=25):
     rq = urllib.request.Request(host + path, method="GET", headers=sign(path))
     try:
-        with OPENER.open(rq, timeout=25) as r:
+        with OPENER.open(rq, timeout=timeout) as r:
             return r.status, r.read().decode("utf-8", "ignore")
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode("utf-8", "ignore")
     except Exception as e:
         return 0, repr(e)
 
-async def access_point(force=False):
+async def access_point(force=False, timeout=25):
     if not force and STATE["ap"] and time.time() - STATE["ap_ts"] < 1800:
         return STATE["ap"]
     await throttle()
     st, b = await asyncio.to_thread(
-        _get, GW, f"/v1/trading/access-point?account_id={ACC}")
+        _get, GW, f"/v1/trading/access-point?account_id={ACC}", timeout)
     if st != 200:
         raise RuntimeError("discovery %d %s" % (st, b[:120]))
     STATE["ap"] = json.loads(b)["access_point"].rstrip("/")
@@ -152,16 +152,27 @@ def health():
             "ap": bool(STATE["ap"]), "hdr": HDR}
 
 @app.get("/candles")
-async def candles(tf: str = "M15", n: int = 200):
+async def candles(tf: str = "M15", n: int = 200, tracker: bool = False):
     ex = TF.get(tf, "M15")
     n = max(1, min(int(n), 1000))
     ck = (ex, n)
+    metadata = {"source_symbol": SYMBOL, "price_basis": "bid"} if tracker else {}
     hit = CACHE.get(ck)
     if hit and time.time() - hit[0] < 1.0:
-        return {"candles": hit[1]}
+        return {"candles": hit[1], **metadata}
     path = (f"/v1/market-data/accounts/{ACC}/candles?instrument={SYMBOL}"
             f"&timeframe={ex}&price_type=bid&from={iso(0)}&count=-{n}")
-    st, b = await rest(path)
+    if tracker:
+        async def tracker_request():
+            ap = await access_point(timeout=3)
+            await throttle()
+            return await asyncio.to_thread(_get, ap, path, 5)
+        try:
+            st, b = await asyncio.wait_for(tracker_request(), timeout=8)
+        except (asyncio.TimeoutError, RuntimeError):
+            return {"candles": [], "error": "tracker_timeout_or_discovery"}
+    else:
+        st, b = await rest(path)
     if st != 200:
         return {"candles": [], "error": st, "body": b[:200]}
     out = []
@@ -176,7 +187,7 @@ async def candles(tf: str = "M15", n: int = 200):
     if out:
         STATE["last_close"] = out[-1]["c"]
     CACHE[ck] = (time.time(), out)
-    return {"candles": out}
+    return {"candles": out, **metadata}
 
 @app.get("/price")
 def price():

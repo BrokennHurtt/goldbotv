@@ -38,7 +38,7 @@ test('initial alert preserves persisted time and renders midnight rollover in Ca
 test('tracker routes first fill and same-pass LOSS to one persistent transaction', async () => {
   const calls = [];
   const store = {
-    enqueueEntryAlert(...args) { calls.push(['entry', ...args]); return true; },
+    enqueueVerifiedEntryAlert(...args) { calls.push(['entry', ...args]); return true; },
     enqueueClosureAlert(...args) { calls.push(['close', ...args]); return true; }
   };
   const tracker = loadLocal('tracker', {
@@ -46,17 +46,19 @@ test('tracker routes first fill and same-pass LOSS to one persistent transaction
   }, 'module.exports.persistTrackedPatch = persistTrackedPatch;');
   const at = Date.parse('2026-12-16T18:39:00Z');
   const row = { id: 42, status: 'pending', at: at - 900000, verdict: 'SELL', entry_low: 100, entry_high: 102, sl: 109, tp1: 90 };
-  await tracker.persistTrackedPatch(row, { status: 'open', filled_at: at });
+  const provenance = { provider: 'mt5', source_symbol: 'XAUUSD', price_basis: 'bid', verified_through: at + 60000 };
+  await tracker.persistTrackedPatch(row, { status: 'open', filled_at: at }, provenance);
   assert.equal(calls[0][0], 'entry');
   assert.match(calls[0][3], /Bot-tracked entry only/);
   assert.match(calls[0][3], /01:39:00 UTC\+7/);
-  assert.equal(calls[0][4], null);
+  assert.equal(calls[0][4], provenance);
+  assert.equal(calls[0][5], null);
 
   const outcome = { status: 'loss', filled_at: at, closed_at: at + 60000, result_r: -1 };
-  await tracker.persistTrackedPatch(row, outcome);
+  await tracker.persistTrackedPatch(row, outcome, provenance);
   assert.equal(calls[1][0], 'entry');
-  assert.equal(calls[1][4].patch, outcome);
-  assert.match(calls[1][4].message, /LOSS - SL HIT/);
+  assert.equal(calls[1][5].patch, outcome);
+  assert.match(calls[1][5].message, /LOSS — SL HIT/);
 
   await tracker.persistTrackedPatch({ ...row, status: 'open', filled_at: at }, outcome);
   await tracker.persistTrackedPatch(row, { status: 'expired', closed_at: at });
