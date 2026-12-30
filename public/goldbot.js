@@ -12,6 +12,9 @@
   const isDashboard = page[0] === 'Dashboard';
   const isList = route === '/signals' || route === '/history';
   const isStats = route === '/statistics';
+  const isAnalysis = route === '/analysis';
+  const params = new URLSearchParams(location.search);
+  const isHistory = route === '/history' || params.get('tab') === 'history';
   const formatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const format = value => Number.isFinite(value) ? formatter.format(value) : '—';
   const stamp = value => Number.isFinite(value)
@@ -35,18 +38,33 @@
   $('page-title').textContent = page[0];
   $('page-kicker').textContent = page[1];
   document.title = 'GOLDBOT · ' + page[0];
-  document.querySelector('.nav a[href="' + (isDashboard ? '/' : route) + '"]')?.setAttribute('aria-current', 'page');
+  document.querySelector('.nav a[href="' + (isDashboard ? '/' : isList ? '/signals' : route) + '"]')?.setAttribute('aria-current', 'page');
   $('dashboard-view').hidden = !isDashboard;
   $('list-view').hidden = !isList;
   $('statistics-view').hidden = !isStats;
-  $('analysis-view').hidden = route !== '/analysis';
+  $('analysis-view').hidden = !isAnalysis;
+  if (isAnalysis) $('analysis-chart').append(document.querySelector('.market-panel'));
+  if (isList) {
+    (isHistory ? $('history-tab') : $('active-tab')).setAttribute('aria-current', 'page');
+    if (['7', '30', '90'].includes(params.get('days'))) $('days').value = params.get('days');
+    const syncFilter = () => {
+      const days = $('days').value;
+      $('active-tab').href = '/signals?days=' + days;
+      $('history-tab').href = '/signals?tab=history&days=' + days;
+      const next = new URL(location.href);
+      next.searchParams.set('days', days);
+      history.replaceState(null, '', next);
+    };
+    syncFilter();
+    $('days').addEventListener('change', syncFilter);
+  }
 
   async function quote() {
     try {
       const q = await request('/api/dashboard/quote', AbortSignal.timeout(5000));
       if (!Number.isFinite(q.price)) throw new Error('Quote unavailable');
       const live = Number.isFinite(q.at) && Date.now() - q.at <= 20000;
-      if (isDashboard) {
+      if (isDashboard || isAnalysis) {
         $('quote').textContent = format(q.price);
         $('quote-time').textContent = Number.isFinite(q.at) ? stamp(q.at) : 'Last available quote';
       }
@@ -103,6 +121,13 @@
   }
 
   let selected = null;
+  const overlayNote = element('p', '', 'chart-foot');
+  $('chart-caption').after(overlayNote);
+  window.addEventListener('goldbot-analysis-levels', event => {
+    if (!isAnalysis) return;
+    selected = event.detail;
+    overlays();
+  });
   let chart, series, lines = [];
   let tf = 'M15';
   let candleRequest, signalRequest, currentChartTf;
@@ -111,6 +136,9 @@
     if (!series) return;
     lines.forEach(line => series.removePriceLine(line));
     lines = [];
+    overlayNote.textContent = selected
+      ? isAnalysis ? 'Analysis levels · XAUUSD' : 'Signal #' + selected.id + ' · ' + selected.status.toUpperCase()
+      : '';
     if (!selected) return;
     const entry = selected.entryLow === selected.entryHigh
       ? [['Entry', selected.entryLow, '#f0bd62']]
@@ -155,7 +183,8 @@
       }
       currentChartTf = chosen;
       $('chart-message').hidden = true;
-      $('chart-caption').textContent = chosen + ' candlesticks · UTC';
+      $('chart-caption').textContent = chosen + ' candlesticks · UTC' + (data.stale ? ' · Last available candles' : '');
+      if (isAnalysis && data.quality) window.dispatchEvent(new CustomEvent('goldbot-chart-quality', { detail: data.quality }));
     } catch {
       if (controller.signal.aborted) return;
       if (!series.data().length) {
@@ -232,21 +261,20 @@
       if (controller.signal.aborted) return;
       const note = data.limited ? 'Results are limited to the available records in this period.' : '';
       if (isDashboard) {
-        selected = requested ? data.signals.find(row => String(row.id) === requested) : data.signals[0];
-        $('signal-title').textContent = requested ? 'Selected signal' : 'Latest signal';
-        $('latest-signal').replaceChildren(selected ? card(selected, false) : element('p',
-          requested ? 'This signal is unavailable in the published history.' : 'No published signals in this period.', 'empty'));
+        selected = requested ? data.signals.find(row => String(row.id) === requested)
+          : data.signals.find(row => ['open', 'pending'].includes(row.status));
         overlays();
+        if (requested && !selected) overlayNote.textContent = 'Selected signal unavailable in published history.';
         if (requested) {
           const overview = await request('/api/dashboard/signals?days=30', controller.signal);
           if (!controller.signal.aborted) metrics($('overview-metrics'), overview.stats);
         } else metrics($('overview-metrics'), data.stats);
       } else if (isList) {
-        $('list-title').textContent = route === '/history' ? 'Closed signals' : 'Published signals';
-        const rows = data.signals.filter(row => route !== '/history' || ['win', 'loss', 'expired'].includes(row.status));
+        const statuses = isHistory ? ['win', 'loss', 'expired'] : ['pending', 'open'];
+        const rows = data.signals.filter(row => statuses.includes(row.status));
         $('list-note').textContent = note;
         $('signal-list').replaceChildren(...(rows.length ? rows.map(row => card(row, true)) :
-          [element('p', 'No signals in this period.', 'empty')]));
+          [element('p', isHistory ? 'No closed signals in this period.' : 'No active published signals.', 'empty')]));
       } else if (isStats) {
         metrics($('stats-metrics'), data.stats);
         const groups = Object.entries(data.stats).filter(([key]) => ['win','loss','expired','open','pending'].includes(key));
@@ -264,14 +292,14 @@
       }
     } catch {
       if (controller.signal.aborted) return;
-      const target = $(isDashboard ? 'latest-signal' : isStats ? 'stats-note' : 'list-note');
+      const target = isDashboard ? overlayNote : $(isStats ? 'stats-note' : 'list-note');
       target.textContent = 'Published signal data temporarily unavailable.';
     }
   }
 
   quote();
   setInterval(() => { if (!document.hidden) quote(); }, 5000);
-  if (isDashboard) {
+  if (isDashboard || isAnalysis) {
     setupChart();
     setInterval(() => { if (!document.hidden) loadCandles(); }, 30000);
   }

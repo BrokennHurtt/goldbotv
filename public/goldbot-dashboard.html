@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="/goldbot.css">
   <script src="/lwc.js" defer></script>
   <script src="/goldbot.js" defer></script>
+  <script src="/goldbot-analysis.js" defer></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -18,7 +19,6 @@
       <nav class="nav" aria-label="Main navigation">
         <a href="/"><i aria-hidden="true">◈</i><span>Dashboard</span></a>
         <a href="/signals"><i aria-hidden="true">ϟ</i><span>Signals</span></a>
-        <a href="/history"><i aria-hidden="true">◷</i><span>History</span></a>
         <a href="/statistics"><i aria-hidden="true">▥</i><span>Statistics</span></a>
         <a href="/analysis"><i aria-hidden="true">✧</i><span>AI Analysis</span></a>
       </nav>
@@ -54,17 +54,14 @@
           </div>
           <p class="chart-foot" id="chart-caption">M15 candlesticks · UTC</p>
         </section>
-        <section class="panel signal-panel" aria-labelledby="signal-title">
-          <div class="section-head"><h2 id="signal-title">Latest signal</h2><a href="/signals">All signals <span aria-hidden="true">→</span></a></div>
-          <div id="latest-signal"><p class="empty">Loading published signals…</p></div>
-        </section>
+
         <section class="panel overview-panel">
           <div class="section-head"><h2>30-day performance</h2><a href="/statistics">Statistics <span aria-hidden="true">→</span></a></div>
           <div class="metrics" id="overview-metrics"></div>
         </section>
       </div>
       <section class="panel subpage" id="list-view" hidden>
-        <div class="section-head"><h2 id="list-title">Recent signals</h2><label class="period">Period <select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
+        <div class="section-head"><div class="view-tabs" aria-label="Signal views"><a href="/signals" id="active-tab">Active</a><a href="/signals?tab=history" id="history-tab">History</a></div><label class="period">Period <select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
         <p class="data-note" id="list-note"></p>
         <div class="signal-list" id="signal-list"></div>
       </section>
@@ -74,10 +71,53 @@
         <div class="outcomes" id="stats-outcomes"></div>
         <p class="data-note" id="stats-note">Win rate uses resolved WIN and LOSS signals.</p>
       </section>
-      <section class="panel subpage analysis-panel" id="analysis-view" hidden>
-        <div class="analysis-symbol" aria-hidden="true">✧</div>
-        <div><h2>XAUUSD analysis workspace</h2><p>Open the analysis workspace to review market structure, rationale and chart overlays, or analyze a chart image.</p>
-        <div class="analysis-actions"><a class="button primary" href="/index.html">Open analysis workspace</a><a class="button" href="/photo">Analyze chart image</a></div></div>
+      <section id="analysis-view" hidden>
+        <div class="panel analysis-bar">
+          <div class="view-tabs" aria-label="Analysis views">
+            <a href="/analysis" id="market-tab">Market Analysis</a>
+            <a href="/analysis?tab=image" id="image-tab">Image Analysis</a>
+          </div>
+          <a class="button" href="/scanner.html">24/7</a>
+        </div>
+        <section id="market-analysis" class="analysis-grid">
+          <div id="analysis-chart"></div>
+          <div class="panel subpage">
+            <div class="section-head"><h2>Market setup</h2><div class="analysis-actions"><button type="button" class="button" id="free-analysis">FREE</button><button type="button" class="button primary" id="market-run">Analyze</button></div></div>
+            <p id="market-message" class="data-note" role="status"></p>
+            <p id="market-quality" class="data-note"></p>
+            <div id="market-result" aria-live="polite"><p class="empty">Run an analysis to view its levels and rationale.</p></div>
+          </div>
+          <section class="panel subpage analysis-news" aria-labelledby="analysis-news-heading">
+            <div class="section-head"><h2 id="analysis-news-heading">News · USD</h2><span id="analysis-news-status" class="data-note"></span></div>
+            <ul id="analysis-news"></ul>
+          </section>
+        </section>
+        <section id="image-analysis" class="analysis-grid" hidden>
+          <div class="panel subpage">
+            <div class="section-head"><h2>Chart image</h2><button type="button" class="button primary" id="image-run">Analyze image</button></div>
+            <div id="image-drop" class="image-drop">
+              <label for="chart-image" class="button">Choose image</label>
+              <input id="chart-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
+              <p>Drop an image here, or paste below.</p>
+            </div>
+            <textarea id="image-paste" rows="2" aria-label="Paste a chart image" placeholder="Paste a chart image"></textarea>
+            <p id="image-message" class="data-note" role="status"></p>
+            <div id="image-preview" hidden><img id="preview-image" alt="Uploaded chart preview"><button type="button" class="button" id="clear-image">Remove image</button></div>
+          </div>
+          <section class="panel subpage" aria-labelledby="image-result-heading">
+            <h2 id="image-result-heading">Image analysis result</h2>
+            <div id="image-result" aria-live="polite"><p class="empty">The result will appear here.</p></div>
+          </section>
+        </section>
+        <dialog class="panel auth-dialog" id="analysis-auth" aria-labelledby="auth-title">
+          <form id="analysis-auth-form">
+            <h2 id="auth-title">Authorize analysis</h2>
+            <p class="data-note">Viewing is public. Analysis requires your existing website credentials.</p>
+            <label>Username <input id="analysis-user" autocomplete="username" required></label>
+            <label>Password <input id="analysis-password" type="password" autocomplete="current-password" required></label>
+            <div class="analysis-actions"><button type="button" class="button" id="cancel-auth">Cancel</button><button class="button primary" type="submit">Continue</button></div>
+          </form>
+        </dialog>
       </section>
       <footer class="footer"><span>GOLDBOT</span><span>XAUUSD · UTC timestamps</span></footer>
     </main>

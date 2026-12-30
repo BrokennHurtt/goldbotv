@@ -4,11 +4,13 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const { createRequire } = require('node:module');
 const test = require('node:test');
 const { createDashboard } = require('../lib/dashboard-ui');
 
 const root = path.join(__dirname, '..');
 const source = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const requireFromServer = createRequire(path.join(root, 'server.js'));
 const auth = 'Basic ' + Buffer.from('admin:fixture-password').toString('base64');
 const now = Date.now();
 const row = { id: 1, at: now, symbol: 'XAUUSD', src: 'scan', sent: true, verdict: 'BUY',
@@ -30,7 +32,7 @@ function server(password, fetch) {
   };
   vm.runInNewContext(source, {
     __dirname: root, process: { env: { BASIC_PASS: password, TELEGRAM_WORKER: '0' } }, URL, URLSearchParams, Buffer, AbortSignal, fetch,
-    require: id => Object.hasOwn(deps, id) ? deps[id] : require(id), setInterval() {}, console
+    require: id => Object.hasOwn(deps, id) ? deps[id] : requireFromServer(id), setInterval() {}, console
   });
   return { handle, calls: () => calls };
 }
@@ -257,7 +259,23 @@ test('healthy public chart uses timestamped MT5 Bid data and rejects another fee
   assert.equal(result.status, 200);
   assert.equal(JSON.parse(result.body).sourceAt, ts);
   assert.equal(JSON.parse(result.body).candles[0].time, ts / 1000);
+  assert.deepEqual(JSON.parse(result.body).quality, requireFromServer('./lib/quality').assess([{
+    t: ts / 1000, o: 3100, h: 3110, l: 3099, c: 3105
+  }]));
   assert.equal(JSON.parse(result.body).stale, false);
   correct = false;
   assert.equal((await request(app.handle, '/api/dashboard/chart?tf=H1')).status, 503);
+});
+
+test('V2 analysis workspace renders for public viewing with protected execution routes', async () => {
+  const app = server('');
+  const workspace = await request(app.handle, '/analysis');
+  assert.equal(workspace.status, 200);
+  assert.match(workspace.body, /Market Analysis/);
+  assert.match(workspace.body, /Image Analysis/);
+  assert.equal((await request(app.handle, '/goldbot-analysis.js')).status, 200);
+  assert.equal((await request(app.handle, '/history')).status, 200);
+  for (const [url, method] of [['/api/analyze', 'POST'], ['/api/analyze', 'GET'], ['/api/free', 'GET']]) {
+    assert.equal((await request(app.handle, url, method)).status, 401);
+  }
 });

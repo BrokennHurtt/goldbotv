@@ -31,6 +31,7 @@ const publicDashboard = createDashboard({
   listSince: since => require('./lib/store').listSince(since),
   getNews: () => require('./lib/news').getNews(),
   getCalendar: () => require('./lib/cal').get(),
+  assessCandles: rows => require('./lib/quality').assess(rows),
   getQuote: () => publicBridge('/price'),
   async getCandles(_symbol, tf, limit) {
     // Public chart requests must not draw from scanner/tracker provider credits.
