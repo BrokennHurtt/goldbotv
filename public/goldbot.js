@@ -7,9 +7,9 @@
     '/signals': ['Signals', 'TRADING SIGNALS'],
     '/history': ['History', 'CLOSED SIGNALS'],
     '/statistics': ['Statistics', 'SCANNER PERFORMANCE'],
-    '/analysis': ['AI Analysis', 'MARKET STRUCTURE']
+    '/analysis': ['Image AI', 'IMAGE ANALYSIS']
   })[route] || ['Dashboard', 'MARKET OVERVIEW'];
-  const isDashboard = page[0] === 'Dashboard';
+  const isDashboard = route === '/' || route === '/dashboard';
   const isList = route === '/signals' || route === '/history';
   const isStats = route === '/statistics';
   const isAnalysis = route === '/analysis';
@@ -43,7 +43,10 @@
   $('list-view').hidden = !isList;
   $('statistics-view').hidden = !isStats;
   $('analysis-view').hidden = !isAnalysis;
-  if (isAnalysis) $('analysis-chart').append(document.querySelector('.market-panel'));
+  if (isDashboard) {
+    $('dashboard-ai').append($('market-analysis'));
+    $('main').append($('analysis-auth'));
+  }
   if (isList) {
     (isHistory ? $('history-tab') : $('active-tab')).setAttribute('aria-current', 'page');
     if (['7', '30', '90'].includes(params.get('days'))) $('days').value = params.get('days');
@@ -63,22 +66,40 @@
     try {
       const q = await request('/api/dashboard/quote', AbortSignal.timeout(5000));
       if (!Number.isFinite(q.price)) throw new Error('Quote unavailable');
-      const live = Number.isFinite(q.at) && Date.now() - q.at <= 20000;
-      if (isDashboard || isAnalysis) {
+      const live = !q.preview && !q.stale && Number.isFinite(q.at) && Date.now() - q.at <= 20000;
+      if (isDashboard) {
         $('quote').textContent = format(q.price);
-        $('quote-time').textContent = Number.isFinite(q.at) ? stamp(q.at) : 'Last available quote';
+        $('quote-time').textContent = q.preview ? 'Sample quote' : Number.isFinite(q.at) ? stamp(q.at) : 'Last available quote';
       }
-      feed(live ? 'live' : 'stale', live ? 'Live market feed' : 'Last available quote');
+      feed(live ? 'live' : 'stale', q.preview ? 'Local preview · sample data' : live ? 'Live market feed' : 'Last available quote');
     } catch {
       feed('stale', 'Quote unavailable');
     }
   }
 
+  function uiIcon(name) {
+    const paths = {
+      buy: '<path d="m3 17 7-7 4 4 7-10M15 4h6v6"/>',
+      sell: '<path d="m3 7 7 7 4-4 7 10M15 20h6v-6"/>',
+      Entry: '<circle cx="12" cy="12" r="8"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/>',
+      SL: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6zM12 8v5m0 3v1"/>',
+      TP1: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+      'R:R': '<path d="M3 3v18h18M7 16l5-6 4 3 5-8"/>',
+      Expiry: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
+    };
+    const icon = element('span', undefined, 'field-icon');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (paths[name] || '') + '</svg>';
+    return icon;
+  }
+
   function card(row, showChart) {
     const article = element('article', undefined, 'signal-card');
+    article.dataset.side = row.side.toLowerCase();
     const head = element('div', undefined, 'signal-head');
     head.append(element('span', row.side + ' · XAUUSD', 'direction ' + row.side.toLowerCase()),
       element('span', row.status.toUpperCase(), 'status ' + row.status));
+    head.firstElementChild.prepend(uiIcon(row.side.toLowerCase()));
     const fields = element('dl', undefined, 'signal-fields');
     const risk = Math.abs((row.entryLow + row.entryHigh) / 2 - row.sl);
     const derived = [row.entryLow, row.entryHigh, row.sl, row.tp1].every(Number.isFinite) && risk > 0
@@ -91,7 +112,9 @@
       ['R:R', Number.isFinite(rr) ? '1:' + rr.toFixed(2) : '—', ''], ['Expiry', stamp(row.expiresAt), '']
     ]) {
       const group = element('div', undefined, cls);
-      group.append(element('dt', name), element('dd', value));
+      const label = element('dt', name);
+      label.prepend(uiIcon(name));
+      group.append(label, element('dd', value));
       fields.append(group);
     }
     const meta = element('p', undefined, 'signal-meta');
@@ -115,17 +138,43 @@
       ['Wins', String(s.win)], ['Losses', String(s.loss)], ['Net R', s.scored ? s.netR.toFixed(2) + 'R' : '—']
     ].map(([title, value]) => {
       const box = element('div', undefined, 'metric');
-      box.append(element('small', title), element('strong', value));
+      const paths = {
+        'Win rate': '<path d="M8 3h8v5a4 4 0 0 1-8 0zM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 12v6M8 21h8M10 18h4"/>',
+        'Wins': '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+        'Losses': '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
+        'Net R': '<path d="M3 3v18h18M7 15l5-5 4 3 5-7"/>'
+      };
+      const head = element('div', undefined, 'metric-head');
+      const badge = element('span', undefined, 'metric-icon');
+      badge.setAttribute('aria-hidden', 'true');
+      badge.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (paths[title] || '') + '</svg>';
+      head.append(element('small', title), badge);
+      box.append(head, element('strong', value));
       return box;
     }));
   }
 
   let selected = null;
+  let analysisLevels = null;
+  let activeSignal = null;
+  let requestedSignalMissing = false;
+  let showRequestedSignal = Boolean(params.get('signal'));
   const overlayNote = element('p', '', 'chart-foot');
-  $('chart-caption').after(overlayNote);
+  const restoreSignals = element('button', 'Show active scanner signal', 'button');
+  restoreSignals.type = 'button';
+  restoreSignals.hidden = true;
+  $('chart-caption').after(overlayNote, restoreSignals);
+  restoreSignals.addEventListener('click', () => {
+    analysisLevels = null;
+    showRequestedSignal = false;
+    selected = activeSignal;
+    overlays();
+  });
   window.addEventListener('goldbot-analysis-levels', event => {
-    if (!isAnalysis) return;
-    selected = event.detail;
+    if (!isDashboard) return;
+    analysisLevels = event.detail;
+    showRequestedSignal = false;
+    selected = analysisLevels || activeSignal;
     overlays();
   });
   let chart, series, lines = [];
@@ -136,9 +185,11 @@
     if (!series) return;
     lines.forEach(line => series.removePriceLine(line));
     lines = [];
+    restoreSignals.hidden = !analysisLevels && !showRequestedSignal;
     overlayNote.textContent = selected
-      ? isAnalysis ? 'Analysis levels · XAUUSD' : 'Signal #' + selected.id + ' · ' + selected.status.toUpperCase()
-      : '';
+      ? analysisLevels ? 'Analysis levels · XAUUSD' : 'Signal #' + selected.id + ' · ' + selected.status.toUpperCase()
+      : showRequestedSignal && requestedSignalMissing ? 'Selected signal unavailable in published history.'
+        : 'No active scanner signal.';
     if (!selected) return;
     const entry = selected.entryLow === selected.entryHigh
       ? [['Entry', selected.entryLow, '#f0bd62']]
@@ -167,24 +218,23 @@
       if (controller.signal.aborted) return;
       if (!data.candles.length) throw new Error('No candles');
       const scale = chart.timeScale();
-      const visible = !reset && currentChartTf === chosen ? scale.getVisibleRange() : null;
       const logical = scale.getVisibleLogicalRange();
       const oldLength = series.data().length;
       const atRight = logical && logical.to >= oldLength - 2;
       series.setData(data.candles);
-      if (!visible) {
+      if (reset || !logical || currentChartTf !== chosen) {
         const last = data.candles.length - 1;
         scale.setVisibleLogicalRange({ from: Math.max(0, last - ($('candles').clientWidth < 500 ? 38 : 75)), to: last + 3 });
       } else if (atRight) {
         const last = data.candles.length - 1, span = logical.to - logical.from;
         scale.setVisibleLogicalRange({ from: last + 3 - span, to: last + 3 });
       } else {
-        scale.setVisibleRange(visible);
+        scale.setVisibleLogicalRange(logical);
       }
       currentChartTf = chosen;
       $('chart-message').hidden = true;
-      $('chart-caption').textContent = chosen + ' candlesticks · UTC' + (data.stale ? ' · Last available candles' : '');
-      if (isAnalysis && data.quality) window.dispatchEvent(new CustomEvent('goldbot-chart-quality', { detail: data.quality }));
+      $('chart-caption').textContent = chosen + ' candlesticks · UTC' + (data.preview ? ' · Sample candles' : data.stale ? ' · Last available candles' : '');
+      if (isDashboard && data.quality) window.dispatchEvent(new CustomEvent('goldbot-chart-quality', { detail: data.quality }));
     } catch {
       if (controller.signal.aborted) return;
       if (!series.data().length) {
@@ -200,14 +250,15 @@
       return;
     }
     chart = LightweightCharts.createChart($('candles'), {
-      autoSize: true, layout: { background: { color: '#0b1424' }, textColor: '#9caec8', fontFamily: 'system-ui' },
-      grid: { vertLines: { color: '#16263d' }, horzLines: { color: '#16263d' } },
-      rightPriceScale: { borderColor: '#24324a' }, timeScale: { borderColor: '#24324a', timeVisible: true },
-      handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: true },
-      handleScroll: { horzTouchDrag: true, vertTouchDrag: false, pressedMouseMove: true, mouseWheel: true }
+      autoSize: true, layout: { background: { color: '#090909' }, textColor: '#92949d', fontFamily: 'Inter, Segoe UI, sans-serif' },
+      grid: { vertLines: { color: '#1d1e21' }, horzLines: { color: '#1d1e21' } },
+      rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true },
+      handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
+      handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true }
     });
-    series = chart.addCandlestickSeries({ upColor: '#45cfa4', downColor: '#ee7188',
-      borderVisible: false, wickUpColor: '#45cfa4', wickDownColor: '#ee7188' });
+    series = chart.addCandlestickSeries({ upColor: '#39dc95', downColor: '#b58af5',
+      borderVisible: false, wickUpColor: '#39dc95', wickDownColor: '#b58af5' });
+    window.initGoldbotDrawings?.(chart, series);
     document.querySelectorAll('[data-tf]').forEach(button => button.addEventListener('click', () => {
       if (tf === button.dataset.tf) return;
       tf = button.dataset.tf;
@@ -261,14 +312,14 @@
       if (controller.signal.aborted) return;
       const note = data.limited ? 'Results are limited to the available records in this period.' : '';
       if (isDashboard) {
-        selected = requested ? data.signals.find(row => String(row.id) === requested)
-          : data.signals.find(row => ['open', 'pending'].includes(row.status));
-        overlays();
-        if (requested && !selected) overlayNote.textContent = 'Selected signal unavailable in published history.';
-        if (requested) {
-          const overview = await request('/api/dashboard/signals?days=30', controller.signal);
-          if (!controller.signal.aborted) metrics($('overview-metrics'), overview.stats);
-        } else metrics($('overview-metrics'), data.stats);
+        activeSignal = data.signals.find(row => ['open', 'pending'].includes(row.status));
+        const historical = data.signals.find(row => String(row.id) === requested);
+        requestedSignalMissing = !historical;
+        if (!analysisLevels) {
+          selected = showRequestedSignal ? historical : activeSignal;
+          overlays();
+        }
+
       } else if (isList) {
         const statuses = isHistory ? ['win', 'loss', 'expired'] : ['pending', 'open'];
         const rows = data.signals.filter(row => statuses.includes(row.status));
@@ -292,6 +343,7 @@
       }
     } catch {
       if (controller.signal.aborted) return;
+      if (isDashboard && analysisLevels) return;
       const target = isDashboard ? overlayNote : $(isStats ? 'stats-note' : 'list-note');
       target.textContent = 'Published signal data temporarily unavailable.';
     }
@@ -299,7 +351,7 @@
 
   quote();
   setInterval(() => { if (!document.hidden) quote(); }, 5000);
-  if (isDashboard || isAnalysis) {
+  if (isDashboard) {
     setupChart();
     setInterval(() => { if (!document.hidden) loadCandles(); }, 30000);
   }

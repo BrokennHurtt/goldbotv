@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#090f1d">
+  <meta name="theme-color" content="#090909">
   <title>GOLDBOT · Market Dashboard</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/goldbot.css">
   <script src="/lwc.js" defer></script>
-  <script src="/goldbot.js" defer></script>
+  <script src="/goldbot-drawings.js" defer></script><script src="/goldbot.js" defer></script>
   <script src="/goldbot-analysis.js" defer></script>
 </head>
 <body>
@@ -17,10 +17,10 @@
     <aside class="rail">
       <a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>GOLD<span>BOT</span><small>XAUUSD MARKET DESK</small></span></a>
       <nav class="nav" aria-label="Main navigation">
-        <a href="/"><i aria-hidden="true">◈</i><span>Dashboard</span></a>
-        <a href="/signals"><i aria-hidden="true">ϟ</i><span>Signals</span></a>
-        <a href="/statistics"><i aria-hidden="true">▥</i><span>Statistics</span></a>
-        <a href="/analysis"><i aria-hidden="true">✧</i><span>AI Analysis</span></a>
+        <a href="/"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span>Dashboard</span></a>
+        <a href="/signals"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><path d="m12 12 7-7"/><circle cx="12" cy="12" r="1"/></svg><span>Signals</span></a>
+        <a href="/statistics"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18M7 16v-5M12 16V7M17 16v-9"/></svg><span>Statistics</span></a>
+        <a href="/analysis"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="14" rx="4"/><path d="M12 2v4M2 12h2M20 12h2M9 16h6"/><circle cx="9" cy="11" r="1"/><circle cx="15" cy="11" r="1"/></svg><span>Image AI</span></a>
       </nav>
       <div class="rail-end"><span class="dot"></span> XAUUSD <span>·</span> Spot Gold</div>
     </aside>
@@ -44,10 +44,10 @@
                 <button type="button" data-tf="H4" aria-pressed="false">4h</button>
               </div>
               <div class="chart-actions">
-                <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
-                <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
-                <button type="button" id="chart-reset" aria-label="Reset chart view" title="Reset chart view">↺</button>
-                <button type="button" id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen" aria-pressed="false">⛶</button>
+                <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6"/></svg></button>
+                <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="10" r="6"/><path d="m15 15 5 5M7 10h6M10 7v6"/></svg></button>
+                <button type="button" id="chart-reset" aria-label="Reset chart view" title="Reset chart view"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11a9 9 0 1 1 3 8M3 4v7h7"/></svg></button>
+                <button type="button" id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen" aria-pressed="false"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H3v5M16 3h5v5M21 16v5h-5M3 16v5h5"/></svg></button>
               </div>
             </div>
             <div class="chart-plot"><div id="candles" role="img" aria-label="XAUUSD candlestick chart"></div><p id="chart-message" class="chart-message" role="status">Loading market candles…</p></div>
@@ -55,10 +55,7 @@
           <p class="chart-foot" id="chart-caption">M15 candlesticks · UTC</p>
         </section>
 
-        <section class="panel overview-panel">
-          <div class="section-head"><h2>30-day performance</h2><a href="/statistics">Statistics <span aria-hidden="true">→</span></a></div>
-          <div class="metrics" id="overview-metrics"></div>
-        </section>
+        <div id="dashboard-ai"></div>
       </div>
       <section class="panel subpage" id="list-view" hidden>
         <div class="section-head"><div class="view-tabs" aria-label="Signal views"><a href="/signals" id="active-tab">Active</a><a href="/signals?tab=history" id="history-tab">History</a></div><label class="period">Period <select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
@@ -82,7 +79,7 @@
         <section id="market-analysis" class="analysis-grid">
           <div id="analysis-chart"></div>
           <div class="panel subpage">
-            <div class="section-head"><h2>Market setup</h2><div class="analysis-actions"><button type="button" class="button" id="free-analysis">FREE</button><button type="button" class="button primary" id="market-run">Analyze</button></div></div>
+            <div class="section-head"><h2>AI Market Analysis</h2><div class="analysis-actions"><button type="button" class="button" id="free-analysis"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m13 2-9 12h7l-1 8 10-12h-7z"/></svg>FREE</button><button type="button" class="button primary" id="market-run"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z"/></svg>Analyze</button></div></div>
             <p id="market-message" class="data-note" role="status"></p>
             <p id="market-quality" class="data-note"></p>
             <div id="market-result" aria-live="polite"><p class="empty">Run an analysis to view its levels and rationale.</p></div>
@@ -94,7 +91,7 @@
         </section>
         <section id="image-analysis" class="analysis-grid" hidden>
           <div class="panel subpage">
-            <div class="section-head"><h2>Chart image</h2><button type="button" class="button primary" id="image-run">Analyze image</button></div>
+            <div class="section-head"><h2>Chart image</h2><button type="button" class="button primary" id="image-run"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="2"/><path d="m3 17 5-5 4 4 4-5 5 6"/></svg>Analyze image</button></div>
             <div id="image-drop" class="image-drop">
               <label for="chart-image" class="button">Choose image</label>
               <input id="chart-image" type="file" accept="image/png,image/jpeg,image/webp,image/gif">
@@ -102,7 +99,7 @@
             </div>
             <textarea id="image-paste" rows="2" aria-label="Paste a chart image" placeholder="Paste a chart image"></textarea>
             <p id="image-message" class="data-note" role="status"></p>
-            <div id="image-preview" hidden><img id="preview-image" alt="Uploaded chart preview"><button type="button" class="button" id="clear-image">Remove image</button></div>
+            <div id="image-preview" hidden><img id="preview-image" alt="Uploaded chart preview"><button type="button" class="button" id="clear-image"><svg class="ui-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6m4-6v6"/></svg>Remove image</button></div>
           </div>
           <section class="panel subpage" aria-labelledby="image-result-heading">
             <h2 id="image-result-heading">Image analysis result</h2>

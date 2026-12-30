@@ -1,7 +1,8 @@
 'use strict';
 
 (() => {
-  if (location.pathname !== '/analysis') return;
+  const dashboardMode = ['/', '/dashboard'].includes(location.pathname);
+  if (!dashboardMode && location.pathname !== '/analysis') return;
   const $ = id => document.getElementById(id);
   const make = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -18,23 +19,10 @@
   let imageRead = 0;
   let busy = false;
 
-  function tab(showImage, updateUrl) {
-    $('market-analysis').hidden = showImage;
-    $('image-analysis').hidden = !showImage;
-    $('market-tab').removeAttribute('aria-current');
-    $('image-tab').removeAttribute('aria-current');
-    $(showImage ? 'image-tab' : 'market-tab').setAttribute('aria-current', 'page');
-    if (updateUrl) history.replaceState(null, '', showImage ? '/analysis?tab=image' : '/analysis');
-  }
-  tab(new URLSearchParams(location.search).get('tab') === 'image', false);
-  for (const [id, imageMode] of [['market-tab', false], ['image-tab', true]]) {
-    $(id).addEventListener('click', event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      tab(imageMode, true);
-    });
-  }
-
+  $('market-analysis').hidden = !dashboardMode;
+  $('image-analysis').hidden = dashboardMode;
+  $('market-tab').hidden = true;
+  $('image-tab').setAttribute('aria-current', 'page');
   function showAuth(action) {
     pendingAction = action;
     $('analysis-auth').showModal();
@@ -139,11 +127,11 @@
         message.textContent = 'Analysis is running. Select Analyze to check the same request.';
         return;
       }
-      if (requestId && payload.requestId !== requestId) throw new Error('Connection interrupted. Select Analyze to check the saved request.');
       if (requestId && response.status === 404) {
         sessionStorage.removeItem(receiptKey);
         throw new Error('Saved analysis is no longer available. Select Analyze to start another.');
       }
+      if (requestId && payload.requestId !== requestId) throw new Error('Connection interrupted. Select Analyze to check the saved request.');
       if (!response.ok || payload.error) {
         if (requestId) sessionStorage.removeItem(receiptKey);
         throw new Error(typeof payload.error === 'string' ? payload.error : 'Analysis unavailable.');
@@ -227,6 +215,6 @@
       $('analysis-news-status').textContent = 'News temporarily unavailable.';
     }
   }
-  news();
-  setInterval(() => { if (!document.hidden) news(); }, 120000);
+  if (dashboardMode) news();
+  setInterval(() => { if (dashboardMode && !document.hidden) news(); }, 120000);
 })();

@@ -115,3 +115,462 @@ body.goldbot-legacy .chart:fullscreen #chart,body.goldbot-legacy .chart.analysis
  .analysis-grid{grid-template-columns:minmax(0,2fr) minmax(255px,1fr);align-items:start}
  .analysis-news{grid-column:1/-1}
 }
+
+/* GOLDBOT V3 - Premium Black Theme */
+:root {
+  --bg: #090909;
+  --rail: #0d0d0e;
+  --panel: #131416;
+  --inner: #0c0d0f;
+  --stroke: #292b30;
+  --text: #f4f4f5;
+  --muted: #92949d;
+  --gold: #e5c46b;
+  --gold-soft: #282316;
+  --green: #39dc95;
+  --red: #b58af5;
+  --radius: 16px;
+  font-family: Inter, "Segoe UI", sans-serif;
+}
+
+body {
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+.rail, .nav {
+  background: var(--rail);
+}
+
+.panel {
+  background: linear-gradient(145deg,#17181b,#101113);
+  border: 1px solid #292b30;
+  box-shadow: 0 4px 24px #00000040;
+}
+
+.market-panel {
+  border-color: #a78bfa30;
+  box-shadow: 0 0 20px #a78bfa08;
+}
+
+.overview-panel {
+  border-color: #e5c46b30;
+}
+
+.metric {
+  background: linear-gradient(145deg,#17191c,#101113);
+  border-radius: 13px;
+  padding: 14px;
+}
+
+.metric:nth-child(4n+1) {
+  border-color: #e5c46b40;
+  box-shadow: inset 0 1px 0 #e5c46b25;
+}
+
+.metric:nth-child(4n+2) {
+  border-color: #39dc9540;
+  box-shadow: inset 0 1px 0 #39dc9525;
+}
+
+.metric:nth-child(4n+3) {
+  border-color: #b58af540;
+  box-shadow: inset 0 1px 0 #b58af525;
+}
+
+.metric:nth-child(4n+4) {
+  border-color: #60a5fa40;
+  box-shadow: inset 0 1px 0 #60a5fa25;
+}
+
+.metric small {
+  font-size: 10px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.metric strong {
+  font-weight: 750;
+}
+
+.signal-card {
+  background: #111214;
+  border-color: #303137;
+}
+
+.signal-fields div {
+  background: #191a1d;
+  border: 1px solid #ffffff08;
+}
+
+.direction.buy, .status.open, .status.win {
+  color: var(--green);
+  background: #39dc9512;
+  border: 1px solid #39dc9530;
+}
+
+.direction.sell, .status.loss {
+  color: var(--red);
+  background: #b58af512;
+  border: 1px solid #b58af530;
+}
+
+.status.expired {
+  background: #25262a;
+}
+
+.nav a[aria-current=page] {
+  background: #e5c46b10;
+  color: var(--gold);
+  box-shadow: inset 0 0 0 1px #e5c46b25;
+}
+
+.nav a:hover, .button:hover {
+  background: #ffffff09;
+}
+
+.primary {
+  background: var(--gold);
+  color: #111111;
+  border-color: var(--gold);
+}
+
+.primary:hover {
+  background: #f1d58a;
+}
+
+.instrument-mark, .analysis-symbol {
+  background: #e5c46b12;
+  border: 1px solid #e5c46b30;
+}
+
+.chart-frame {
+  background: #090909;
+  border-color: #303137;
+}
+
+.auth-dialog::backdrop {
+  background: #000000bb;
+}
+
+/* End GOLDBOT V3 Premium Theme */
+
+/* V3 Premium SVG Icons */
+.ui-icon {
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.nav .ui-icon {
+  width: 20px;
+  height: 20px;
+  color: #92949d;
+}
+
+.nav a[aria-current=page] .ui-icon {
+  color: var(--gold);
+  filter: drop-shadow(0 0 5px #e5c46b35);
+}
+
+.chart-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #17181b;
+  border-color: #292b30;
+}
+
+.chart-actions .ui-icon {
+  width: 17px;
+  height: 17px;
+}
+
+/* End V3 SVG Icons */
+
+/* V3 Metric Icons */
+.metric {
+  --accent: #e5c46b;
+  position: relative;
+  overflow: hidden;
+  min-height: 108px;
+}
+
+.metric:nth-child(4n+2) { --accent: #39dc95; }
+.metric:nth-child(4n+3) { --accent: #b58af5; }
+.metric:nth-child(4n+4) { --accent: #60a5fa; }
+
+.metric-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.metric-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 9px;
+  color: var(--accent);
+  background: #ffffff08;
+  border: 1px solid #ffffff0d;
+}
+
+.metric-icon .ui-icon {
+  width: 17px;
+  height: 17px;
+}
+
+.metric strong {
+  color: var(--accent);
+  margin-top: 10px;
+  font-size: 27px;
+  letter-spacing: -.035em;
+}
+
+.metric::after {
+  content: "";
+  position: absolute;
+  right: -20px;
+  bottom: -35px;
+  width: 90px;
+  height: 90px;
+  border-radius: 50%;
+  background: var(--accent);
+  filter: blur(40px);
+  opacity: .06;
+  pointer-events: none;
+}
+
+/* End V3 Metric Icons */
+
+/* V3 Premium Signal and AI Styling */
+
+.signal-card {
+  padding: 16px;
+  border-radius: 16px;
+  background: linear-gradient(145deg,#18191b,#101113);
+}
+
+.signal-card[data-side="buy"] {
+  border-color: #39dc9555;
+  box-shadow: 0 0 18px #39dc950b;
+}
+
+.signal-card[data-side="sell"] {
+  border-color: #b58af555;
+  box-shadow: 0 0 18px #b58af50b;
+}
+
+.signal-fields dt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  letter-spacing: .04em;
+}
+
+.field-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.field-icon .ui-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.entry .field-icon { color: var(--gold); }
+.stop .field-icon { color: var(--red); }
+.target .field-icon { color: var(--green); }
+
+.signal-fields div {
+  border-radius: 10px;
+}
+
+.button {
+  gap: 7px;
+  border-radius: 9px;
+}
+
+.button .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+
+#free-analysis {
+  color: var(--green);
+  border-color: #39dc9540;
+  background: #39dc950b;
+}
+
+#market-analysis > .panel,
+#image-analysis > .panel {
+  border-color: #e5c46b40;
+  box-shadow: 0 0 22px #e5c46b08;
+}
+
+.metric {
+  border-top-color: var(--accent);
+  box-shadow: 0 0 16px #00000030,
+              inset 0 1px 12px #ffffff03;
+}
+
+@media(max-width:480px) {
+  .signal-card { padding: 11px; }
+  .signal-fields dt { gap: 3px; }
+  .field-icon .ui-icon {
+    width: 12px;
+    height: 12px;
+  }
+}
+
+/* End V3 Premium Polish */
+
+/* V3 Dashboard AI Integration */
+#dashboard-ai { min-width: 0; grid-column: 1/-1; }
+#dashboard-ai #market-analysis {
+  grid-template-columns: minmax(0,1fr);
+}
+#dashboard-ai #analysis-chart { display: none; }
+#dashboard-ai .subpage {
+  border-color: #e5c46b40;
+}
+#dashboard-ai .section-head { flex-wrap: wrap; gap: 12px; }
+[hidden] { display: none !important; }
+
+/* V3 Mobile Chart Controls */
+@media (pointer: coarse) {
+  #candles { touch-action: pan-y; }
+  .chart-toolbar button {
+    min-height: 44px;
+    min-width: 44px;
+    touch-action: manipulation;
+  }
+  .chart-plot {
+    height: clamp(320px, 52dvh, 520px);
+  }
+  .chart-frame.expanded #candles,
+  .chart-frame:fullscreen #candles {
+    touch-action: none;
+  }
+  .chart-frame.expanded,
+  .chart-frame:fullscreen {
+    overscroll-behavior: contain;
+  }
+}
+
+/* V3 Mobile Price Scale Fix */
+@media (pointer: coarse) {
+  #candles,
+  #candles canvas {
+    touch-action: none !important;
+  }
+  #candles {
+    overscroll-behavior: contain;
+  }
+}
+
+/* V3 Drawing Toolbar */
+.chart-plot {
+  display: flex;
+  min-width: 0;
+}
+.drawing-toolbar {
+  width: 40px;
+  flex: 0 0 40px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 3px;
+  background: #111113;
+  border-right: 1px solid #292b30;
+}
+.drawing-toolbar button {
+  width: 32px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #92949d;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.drawing-toolbar button:hover,
+.drawing-toolbar button[aria-pressed="true"] {
+  color: #e5c46b;
+  background: #e5c46b12;
+  border-color: #e5c46b35;
+}
+.drawing-toolbar svg {
+  width: 19px;
+  height: 19px;
+}
+#candles {
+  position: relative;
+  flex: 1;
+  width: 0;
+  min-width: 0;
+}
+.drawing-layer {
+  position: absolute;
+  inset: 0 0 28px;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+.drawing-vertical {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: #60a5fa;
+}
+
+/* V3 Advanced Drawing Tools */
+.drawing-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+  overflow: hidden;
+}
+.drawing-toolbar {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.drawing-toolbar button {
+  flex-shrink: 0;
+}
+
+/* V3 Editable Drawing Tools */
+.drawing-toolbar button[data-tool="long"] {
+  color: #39dc95;
+  font-size: 17px;
+  font-weight: 800;
+}
+.drawing-toolbar button[data-tool="short"] {
+  color: #ef4444;
+  font-size: 17px;
+  font-weight: 800;
+}
+.drawing-svg {
+  touch-action: none;
+  pointer-events: none;
+}
+.drawing-svg * {
+  touch-action: none;
+}
+
+.drawing-svg.is-editable .drawing-hit {
+  pointer-events: all;
+}

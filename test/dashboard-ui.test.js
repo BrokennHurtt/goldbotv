@@ -51,13 +51,13 @@ async function request(handler, url, method = 'GET', headers = {}, peer = '127.0
 test('all dashboard pages and chart assets are public, admin routes fail closed without credentials', async () => {
   for (const password of ['', 'fixture-password']) {
     const app = server(password);
-    for (const route of ['/', '/dashboard', '/signals', '/history', '/statistics', '/analysis', '/goldbot.css', '/lwc.js']) {
+    for (const route of ['/', '/dashboard', '/signals', '/history', '/statistics', '/analysis', '/goldbot.css', '/lwc.js', '/goldbot-drawings.js']) {
       assert.equal((await request(app.handle, route)).status, 200, route);
     }
     for (const route of ['/index.html', '/scanner', '/api/scan/status', '/api/scan/start', '/api/scan/stop',
       '/api/scan/once', '/api/scanner/once', '/api/track', '/api/export', '/api/flip', '/api/free',
       '/api/dbg', '/api/blog', '/api/prompt', '/api/request-key', '/api/scalp/start', '/api/analyze',
-      '/api/chat', '/api/auth', '/api/chart', '/api/stats', '/.env', '/%2e%2e/.env']) {
+      '/preview-ui.cjs', '/api/chat', '/api/auth', '/api/chart', '/api/stats', '/.env', '/%2e%2e/.env']) {
       assert.equal((await request(app.handle, route)).status, 401, route);
     }
     assert.equal(app.calls(), 0);
@@ -277,5 +277,99 @@ test('V2 analysis workspace renders for public viewing with protected execution 
   assert.equal((await request(app.handle, '/history')).status, 200);
   for (const [url, method] of [['/api/analyze', 'POST'], ['/api/analyze', 'GET'], ['/api/free', 'GET']]) {
     assert.equal((await request(app.handle, url, method)).status, 401);
+  }
+});
+
+test('Dashboard aliases run the same authenticated AI browser workflow', {
+  skip: !process.env.GOLDBOT_PLAYWRIGHT || !process.env.GOLDBOT_BROWSER,
+  timeout: 30000
+}, async () => {
+  const { chromium } = require(process.env.GOLDBOT_PLAYWRIGHT);
+  const http = require('node:http');
+  const path = require('node:path');
+  const { createDashboard } = require('../lib/dashboard-ui');
+  const dashboard = createDashboard({ directory: path.resolve(__dirname, '../public') });
+  const now = Date.now();
+  const app = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://localhost');
+    const reply = body => {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify(body));
+    };
+    if (url.pathname === '/api/dashboard/chart') {
+      return reply({ candles: Array.from({ length: 60 }, (_, i) => ({
+        time: Math.floor(now / 900000) * 900 - (60-i)*900,
+        open: 3530, high: 3534, low: 3528, close: 3532
+      })) });
+    }
+    if (url.pathname === '/api/dashboard/quote') return reply({ price: 3532, at: now });
+    if (url.pathname === '/api/dashboard/signals') return reply({ signals: [{
+      id: 1, status: 'pending', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540
+    }] });
+    if (url.pathname.startsWith('/api/')) return reply([]);
+    if (!await dashboard(req, res, url)) { res.writeHead(404); res.end(); }
+  });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  const origin = 'http://127.0.0.1:' + app.address().port;
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.GOLDBOT_BROWSER, headless: true });
+    for (const route of ['/', '/dashboard']) {
+      const page = await browser.newPage();
+      page.setDefaultTimeout(5000);
+      const calls = [];
+      let accept = false;
+      await page.route('**/*', async intercepted => {
+        const req = intercepted.request();
+        const url = new URL(req.url());
+        if (url.origin !== origin) return intercepted.abort();
+        if (!['/api/analyze', '/api/free'].includes(url.pathname)) return intercepted.continue();
+        calls.push({ path: url.pathname, auth: req.headers().authorization });
+        if (!accept) return intercepted.fulfill({ status: 401, json: {} });
+        return intercepted.fulfill({ json: {
+          requestId: req.headers()['x-analysis-request-id'],
+          signal: { verdict: 'BUY', entry: { low: 3534, high: 3535 }, stop_loss: 3530, tp1: 3542 }
+        } });
+      });
+      await page.goto(origin + route);
+      await page.getByText('Signal #1 · PENDING').waitFor();
+      const analyze = page.locator('#market-run');
+      const free = page.locator('#free-analysis');
+      const auth = page.locator('#analysis-auth[open]');
+      const submit = async () => {
+        await auth.locator('#analysis-user').fill('admin');
+        await auth.locator('#analysis-password').fill('fixture-password');
+        await auth.locator('button[type=submit]').click();
+      };
+      await analyze.click();
+      await auth.waitFor();
+      assert.equal(calls.length, 0, route);
+      await submit();
+      await page.getByText('Website credentials were not accepted.').waitFor();
+      await free.click();
+      await auth.waitFor();
+      assert.equal(calls.length, 1, route);
+      accept = true;
+      await submit();
+      await page.getByText('Analysis levels · XAUUSD').waitFor();
+      assert.match(await page.locator('#market-result').innerText(), /3,542.00/);
+      const restore = page.getByRole('button', { name: 'Show active scanner signal' });
+      await restore.click();
+      await page.getByText('Signal #1 · PENDING').waitFor();
+      await analyze.click();
+      await page.getByText('Analysis levels · XAUUSD').waitFor();
+      await restore.click();
+      await page.getByText('Signal #1 · PENDING').waitFor();
+      assert.deepEqual(calls, ['/api/analyze', '/api/free', '/api/analyze']
+        .map(path => ({ path, auth: 'Basic ' + Buffer.from('admin:fixture-password').toString('base64') })));
+      await page.goto(origin + '/analysis');
+      await page.locator('#image-analysis').waitFor();
+      assert.equal(await page.locator('#market-analysis').isVisible(), false);
+      assert.equal(await page.locator('#candles').isVisible(), false);
+      await page.close();
+    }
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => app.close(resolve));
   }
 });
