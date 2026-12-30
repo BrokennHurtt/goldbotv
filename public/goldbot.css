@@ -67,6 +67,10 @@ body.chart-expanded{overflow:hidden}
 .period{font-size:12px;color:var(--muted);white-space:nowrap}.period select{background:var(--inner);border-color:var(--stroke);color:var(--text)}
 .outcomes{display:grid;gap:9px;margin-top:15px}.outcome{display:grid;grid-template-columns:68px 1fr 34px;align-items:center;gap:9px;font-size:12px;color:var(--muted)}
 .outcome progress{width:100%;height:8px;accent-color:var(--gold)}
+.outcome[data-outcome=loss] {color:var(--red)}
+.outcome[data-outcome=loss] progress {accent-color:var(--red)}
+.outcome[data-outcome=win] {color:var(--green)}
+.outcome[data-outcome=win] progress {accent-color:var(--green)}
 .analysis-panel{display:flex;align-items:flex-start;gap:14px;line-height:1.55}
 .analysis-panel p{color:var(--muted);margin-top:6px}.analysis-symbol{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--gold-soft);color:var(--gold);font-size:23px}
 .analysis-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.button{display:inline-flex;align-items:center;border-color:var(--stroke);padding:8px 11px}.primary{color:#14100a;background:var(--gold);border-color:var(--gold)}
@@ -128,7 +132,7 @@ body.goldbot-legacy .chart:fullscreen #chart,body.goldbot-legacy .chart.analysis
   --gold: #e5c46b;
   --gold-soft: #282316;
   --green: #39dc95;
-  --red: #b58af5;
+  --red: #f05252;
   --radius: 16px;
   font-family: Inter, "Segoe UI", sans-serif;
 }
@@ -174,8 +178,8 @@ body {
 }
 
 .metric:nth-child(4n+3) {
-  border-color: #b58af540;
-  box-shadow: inset 0 1px 0 #b58af525;
+  border-color: #f0525240;
+  box-shadow: inset 0 1px 0 #f0525225;
 }
 
 .metric:nth-child(4n+4) {
@@ -211,8 +215,8 @@ body {
 
 .direction.sell, .status.loss {
   color: var(--red);
-  background: #b58af512;
-  border: 1px solid #b58af530;
+  background: #f0525212;
+  border: 1px solid #f0525230;
 }
 
 .status.expired {
@@ -298,7 +302,7 @@ body {
 }
 
 .metric:nth-child(4n+2) { --accent: #39dc95; }
-.metric:nth-child(4n+3) { --accent: #b58af5; }
+.metric:nth-child(4n+3) { --accent: var(--red); }
 .metric:nth-child(4n+4) { --accent: #60a5fa; }
 
 .metric-head {
@@ -363,8 +367,8 @@ body {
 }
 
 .signal-card[data-side="sell"] {
-  border-color: #b58af555;
-  box-shadow: 0 0 18px #b58af50b;
+  border-color: #f0525255;
+  box-shadow: 0 0 18px #f052520b;
 }
 
 .signal-fields dt {
@@ -559,7 +563,7 @@ body {
   font-weight: 800;
 }
 .drawing-toolbar button[data-tool="short"] {
-  color: #ef4444;
+  color: var(--red);
   font-size: 17px;
   font-weight: 800;
 }
@@ -638,3 +642,30 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .analysis-spinner, .analysis-progress-track span { animation: none; }
 }
+
+.plot-crosshair {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  pointer-events: none;
+}
+.plot-crosshair > span { position: absolute; }
+.plot-crosshair-vertical {
+  top: 0;
+  border-left: 1px dashed #92949d;
+}
+.plot-crosshair-horizontal {
+  left: 0;
+  border-top: 1px dashed #92949d;
+}
+.plot-crosshair-price, .plot-crosshair-time {
+  padding: 2px 4px;
+  background: #292b30;
+  color: var(--text);
+  font-size: 10px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.plot-crosshair-price { right: 0; text-align: center; transform: translateY(-50%); }
+.plot-crosshair-time { transform: translateX(-50%); }

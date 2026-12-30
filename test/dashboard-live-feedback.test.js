@@ -24,6 +24,14 @@ async function withBrowser(check, market = {}) {
       const add = chart.addCandlestickSeries.bind(chart);
       chart.addCandlestickSeries = (...options) => {
         const series = add(...options);
+        window.inspectPointer = (x, y) => ({
+          mode: chart.options().crosshair.mode,
+          width: chart.timeScale().width(),
+          height: chart.paneSize().height,
+          price: series.coordinateToPrice(y),
+          logical: (x - chart.timeScale().logicalToCoordinate(0)) /
+            (chart.timeScale().logicalToCoordinate(1) - chart.timeScale().logicalToCoordinate(0))
+        });
         const lines = new Set();
         const create = series.createPriceLine.bind(series);
         const remove = series.removePriceLine.bind(series);
@@ -35,7 +43,10 @@ async function withBrowser(check, market = {}) {
         series.removePriceLine = line => { lines.delete(line); remove(line); };
         window.inspectChart = () => ({
           bars: series.data(), range: chart.timeScale().getVisibleLogicalRange(),
-          lines: [...lines].map(line => line.options()), lastValue: series.options().lastValueVisible
+          lines: [...lines].map(line => line.options()), lastValue: series.options().lastValueVisible,
+          nativeLine: series.options().priceLineVisible, colors: series.options(),
+          candleY: series.priceToCoordinate(series.data().at(-1)?.close),
+          bidY: series.priceToCoordinate([...lines].find(line => line.options().lineStyle === api.LineStyle.Dotted)?.options().price)
         });
         return series;
       };
@@ -85,9 +96,10 @@ async function fixture(browser, origin, mobile = false) {
         time: bucket(state.chartAt, span) - (59 - i) * span, open: 3530, high: 3534, low: 3528, close: 3531
       })) });
     }
-    if (url.pathname === '/api/dashboard/signals') return reply({ signals: [{
-      id: 1, status: 'pending', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540
-    }] });
+    if (url.pathname === '/api/dashboard/signals') return reply({
+      signals: state.signals ?? [{ id: 1, status: 'pending', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540 }],
+      stats: { win: 1, loss: 1, scored: 2, netR: 0.2 }
+    });
     if (['/api/analyze', '/api/free'].includes(url.pathname)) {
       state.requests.push({ type: url.pathname, method: req.method(), id: req.headers()['x-analysis-request-id'] });
       return state.ai(route);
@@ -104,7 +116,7 @@ test('Live Bid updates the displayed price and forming candle without changing c
       const { page, state } = await fixture(browser, origin);
       const chart = () => page.evaluate(() => window.inspectChart());
       const waitBid = price => page.waitForFunction(price => window.inspectChart?.().lines.some(
-        line => line.lineVisible === false && line.price === price), price);
+        line => line.lineStyle === 1 && line.lineVisible && line.axisLabelVisible && line.price === price), price);
       await page.goto(origin + alias);
       await waitBid(3532);
       await page.getByText('Signal #1 · PENDING').waitFor();
@@ -265,15 +277,23 @@ test('Two-second browser quote polling shares the quote cache and skips in-fligh
     });
     page.on('response', response => { if (isQuote(response.url())) responses++; });
     const nextQuote = () => page.waitForResponse(response => isQuote(response.url()) && response.ok());
+    const renderedQuote = price => page.waitForFunction(text =>
+      document.querySelector('#quote')?.textContent === text,
+    price.toLocaleString('en-US', { minimumFractionDigits: 2 }));
     const initial = nextQuote();
     await page.goto(origin + '/dashboard');
     await initial;
+    await renderedQuote(3531);
     assert.equal(browserCalls, 1);
     for (let i = 1; i <= 30; i++) {
       const next = nextQuote();
+      const chartRefresh = i % 15 === 0 ? page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/api/dashboard/chart' && response.ok()) : null;
       now += 2000;
       await page.clock.fastForward(2000);
       await next;
+      await renderedQuote(3531 + i);
+      await chartRefresh;
       assert.equal(browserCalls, i + 1);
     }
     assert.equal(responses, 31);
@@ -292,6 +312,7 @@ test('Two-second browser quote polling shares the quote cache and skips in-fligh
     assert.equal(responses, 31);
     release();
     await pending;
+    await renderedQuote(3562);
     hold = null;
     const resumed = nextQuote();
     now += 2000;
@@ -311,5 +332,248 @@ test('Two-second browser quote polling shares the quote cache and skips in-fligh
     },
     listSince: async () => [],
     getNews: async () => ({})
+  });
+});
+
+test('The dotted Bid line and axis share candle direction and the SELL theme stays red', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    const red = '#f05252';
+    const redRgb = 'rgb(240, 82, 82)';
+    for (const [alias, mobile] of [['/', false], ['/dashboard', true]]) {
+      const { page, state } = await fixture(browser, origin, mobile);
+      const plot = () => page.evaluate(() => window.inspectChart());
+      const bid = chart => chart.lines.filter(line => line.lineStyle === 1);
+      const waitPrice = price => page.waitForFunction(price => window.inspectChart?.().lines.some(
+        line => line.lineStyle === 1 && line.price === price), price);
+      const assertLine = async (price, color, forms) => {
+        await waitPrice(price);
+        const chart = await plot();
+        assert.equal(bid(chart).length, 1);
+        const [line] = bid(chart);
+        assert.deepEqual([line.lineVisible, line.axisLabelVisible, line.lineStyle, line.color, line.axisLabelColor],
+          [true, true, 1, color, color]);
+        assert.equal(chart.lastValue, false);
+        assert.equal(chart.nativeLine, false);
+        if (forms) {
+          assert.equal(chart.bars.at(-1).close, price);
+          assert.equal(chart.bidY, chart.candleY);
+        }
+        assert.ok(Number.isFinite(chart.bidY));
+        return chart;
+      };
+      state.signals = [
+        { id: 2, side: 'SELL', status: 'pending', entryLow: 3532, entryHigh: 3533, sl: 3536, tp1: 3524 },
+        { id: 3, side: 'SELL', status: 'loss', entryLow: 3532, entryHigh: 3533, sl: 3536, tp1: 3524 },
+        { id: 4, side: 'BUY', status: 'win', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540 }
+      ];
+      await page.goto(origin + alias);
+      await page.getByText('Signal #2 · PENDING').waitFor();
+      const original = await assertLine(3532, '#39dc95', true);
+      const sl = () => plot().then(chart => chart.lines.find(line => line.title === 'SL'));
+      assert.deepEqual([original.colors.downColor, original.colors.borderDownColor, original.colors.wickDownColor],
+        [red, red, red]);
+      assert.equal((await sl()).color, red);
+      assert.equal(original.lines.find(line => line.title === 'Entry low').axisLabelVisible, false,
+        'a signal level at the Bid does not produce a second line or axis label');
+      assert.equal(bid(original)[0].title, 'Bid · Entry low');
+
+      for (const [price, title, color] of [[3536,'SL','#39dc95'],[3524,'TP1',red]]) {
+        const at = await page.evaluate(() => Date.now());
+        state.quote = { price, at, stale:false };
+        await page.clock.fastForward(2000);
+        const overlap = await assertLine(price,color,true);
+        assert.equal(bid(overlap)[0].title, 'Bid · ' + title);
+        assert.equal(overlap.lines.find(line => line.title === title).axisLabelVisible,false);
+      }
+      const quoteAt = await page.evaluate(() => Date.now());
+      state.quote = { price: 3529, at: quoteAt, stale: false };
+      await page.clock.fastForward(2000);
+      await assertLine(3529, red, true);
+      for (const title of ['Entry low','SL','TP1']) {
+        assert.equal((await plot()).lines.find(line => line.title === title).axisLabelVisible,true);
+      }
+      assert.equal(bid(await plot())[0].title,'');
+      await page.locator('#zoom-in').click();
+      await assertLine(3529, red, true);
+      await page.locator('#fullscreen').click();
+      await page.getByRole('button', { name: 'Exit fullscreen' }).waitFor();
+      await assertLine(3529, red, true);
+      await page.getByRole('button', { name: 'Exit fullscreen' }).click();
+
+      if (process.env.GOLDBOT_SCREENSHOTS) {
+        await page.locator('#chart-reset').click();
+        const name = mobile ? 'mobile' : 'desktop';
+        await page.locator('.market-panel').screenshot({ path: path.join(process.env.GOLDBOT_SCREENSHOTS,
+          'goldbot-v32-live-bid-' + name + '.png') });
+      }
+      const beforeRollover = await plot();
+      state.quote = { price: 3533, at: seed + 22000, stale: false };
+      await page.clock.fastForward(19000);
+      const rollover = await assertLine(3533, red, false);
+      assert.deepEqual(rollover.bars, beforeRollover.bars);
+      state.chartAt = seed + 29000;
+      await page.clock.fastForward(6000);
+      await page.waitForFunction(time => window.inspectChart().bars.at(-1).time === time, bucket(state.chartAt, 900));
+      const refreshed = await assertLine(3533, '#39dc95', false);
+      assert.equal(refreshed.bars.at(-1).close, 3531, 'server snapshot takes precedence over an older quote');
+
+      state.quote = { price: 3529, at: seed + 31000, stale: false };
+      await page.locator('[data-tf=M5]').click();
+      await page.getByText(/M5 candlesticks/).waitFor();
+      await page.clock.fastForward(2000);
+      await assertLine(3529, red, true);
+      state.quote = staleQuote;
+      await page.clock.fastForward(2000);
+      await page.waitForFunction(() => window.inspectChart().lastValue);
+      const stale = await plot();
+      assert.equal(bid(stale).length, 0);
+      assert.equal(stale.nativeLine, true);
+
+      const colorOf = selector => page.locator(selector).first().evaluate(node => getComputedStyle(node).color);
+      await page.goto(origin + '/signals?tab=history');
+      await page.locator('.status.loss').waitFor();
+      assert.equal(await colorOf('.direction.sell'), redRgb);
+      assert.equal(await colorOf('.status.loss'), redRgb);
+      assert.equal(await colorOf('.signal-card[data-side=sell] .stop dd'), redRgb);
+      assert.equal(await page.locator('.signal-card[data-side=sell]').evaluate(node =>
+        getComputedStyle(node).borderTopColor), 'rgba(240, 82, 82, 0.333)');
+      assert.equal(await colorOf('.status.win'), 'rgb(57, 220, 149)');
+      if (process.env.GOLDBOT_SCREENSHOTS && mobile) {
+        await page.screenshot({ path: path.join(process.env.GOLDBOT_SCREENSHOTS, 'goldbot-v32-sell-mobile.png') });
+      }
+      await page.goto(origin + '/statistics');
+      await page.locator('[data-outcome=loss]').waitFor();
+      assert.equal(await colorOf('[data-outcome=loss]'), redRgb);
+      assert.equal(await page.locator('[data-outcome=loss] progress').evaluate(node =>
+        getComputedStyle(node).accentColor), redRgb);
+      assert.equal(await colorOf('#stats-metrics .metric:nth-child(3) strong'), redRgb);
+
+      state.ai = route => route.fulfill({ json: { requestId: route.request().headers()['x-analysis-request-id'],
+        signal: { verdict: 'SELL', entry: { low: 3532, high: 3533 }, stop_loss: 3536, tp1: 3524 } } });
+      await page.goto(origin + alias);
+      await page.locator('#market-run').click();
+      await page.locator('#analysis-user').fill('fixture-user');
+      await page.locator('#analysis-password').fill('fixture-pass');
+      await page.locator('#analysis-auth-form button[type=submit]').click();
+      await page.locator('#market-result .direction.sell').waitFor();
+      assert.equal(await colorOf('#market-result .direction.sell'), redRgb);
+      assert.equal(await colorOf('#market-result .stop dd'), redRgb);
+      await page.close();
+    }
+  });
+});
+
+test('Crosshair tracks exact pointer coordinates over bars, whitespace and drawing hit targets', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    const { page, state } = await fixture(browser, origin);
+    await page.goto(origin);
+    await page.locator('#chart-message').waitFor({ state: 'hidden' });
+    const plot = page.locator('#candles');
+    const root = page.locator('.plot-crosshair');
+    const box = await plot.boundingBox();
+    const pane = await page.evaluate(() => window.inspectPointer(0, 0));
+    assert.equal(pane.mode, 0, 'Lightweight Charts Normal mode');
+    const x = Math.floor(pane.width - 12), y = Math.floor(pane.height * .4);
+    const read = () => root.evaluate(node => ({
+      x: parseFloat(node.querySelector('.plot-crosshair-vertical').style.left),
+      y: parseFloat(node.querySelector('.plot-crosshair-horizontal').style.top),
+      price: node.querySelector('.plot-crosshair-price').textContent,
+      time: node.querySelector('.plot-crosshair-time').textContent
+    }));
+    const move = async (x, y) => {
+      await page.mouse.move(box.x + x, box.y + y);
+      await root.waitFor();
+      await page.waitForFunction(({ x, y }) =>
+        Math.abs(parseFloat(document.querySelector('.plot-crosshair-vertical').style.left) - x) < 1 &&
+        Math.abs(parseFloat(document.querySelector('.plot-crosshair-horizontal').style.top) - y) < 1,
+      { x, y });
+      const cross = await read();
+      const point = await page.evaluate(({ x, y }) => window.inspectPointer(x, y), cross);
+      assert.equal(cross.price, point.price.toFixed(2));
+      return cross;
+    };
+    assert.ok((await page.evaluate(({ x, y }) => window.inspectPointer(x, y), { x, y })).logical > 59);
+    const empty = await move(x, y);
+    const fine = await move(x + 2, y + 4);
+    assert.notEqual(fine.time, empty.time, 'nearby sub-bar coordinates display different times');
+    assert.notEqual(fine.price, empty.price, 'vertical movement changes the displayed price');
+
+    await page.locator('[data-tool=horizontal]').click();
+    const dx = Math.floor(pane.width * .4);
+    await page.mouse.click(box.x + dx, box.y + y);
+    const hit = page.locator('.drawing-hit').first();
+    await hit.waitFor({ state: 'attached' });
+    const hitY = Math.round(Number(await hit.getAttribute('y1')));
+    await move(dx, hitY);
+    assert.ok(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.classList.contains('drawing-hit'),
+      { x: box.x + dx, y: box.y + hitY }));
+    await page.mouse.down();
+    await move(dx, hitY + 10);
+    await page.mouse.up();
+    assert.equal(await plot.evaluate(() => JSON.parse(localStorage.getItem('goldbot-drawings-XAUUSD-v1')).length), 1);
+
+    const before = await move(x, y);
+    state.quote = { price: 3527, at: seed + 1000, stale: false };
+    await page.clock.fastForward(2000);
+    await page.waitForFunction(() => window.inspectChart().bars.at(-1).close === 3527);
+    await page.waitForFunction(({ x, y }) => {
+      const node = document.querySelector('.plot-crosshair-price');
+      return node.textContent === window.inspectPointer(x,y).price.toFixed(2);
+    }, before);
+    const after = await read();
+    assert.deepEqual([after.x,after.y,after.time], [before.x,before.y,before.time]);
+    if (process.env.GOLDBOT_SCREENSHOTS) {
+      await page.locator('.market-panel').screenshot({ path: path.join(process.env.GOLDBOT_SCREENSHOTS,
+        'goldbot-v32-crosshair-desktop.png') });
+    }
+    await page.close();
+  });
+});
+
+test('Mobile chart supports long-press crosshair, pan and pinch without creating drawings', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    const { page } = await fixture(browser, origin, true);
+    await page.goto(origin + '/dashboard');
+    await page.locator('#chart-message').waitFor({ state: 'hidden' });
+    const box = await page.locator('#candles').boundingBox();
+    const pane = await page.evaluate(() => window.inspectPointer(0, 0));
+    const root = page.locator('.plot-crosshair');
+    const cdp = await page.context().newCDPSession(page);
+    const touch = (type, touches) => cdp.send('Input.dispatchTouchEvent', {
+      type, touchPoints: touches.map(([x,y],id) => ({ x:box.x+x, y:box.y+y, id }))
+    });
+    const x = Math.floor(pane.width * .45), y = Math.floor(pane.height * .4);
+    await touch('touchStart', [[x,y]]);
+    await page.clock.fastForward(340);
+    await root.waitFor();
+    const lineX = () => root.locator('.plot-crosshair-vertical').evaluate(node => parseFloat(node.style.left));
+    assert.ok(Math.abs((await lineX())-x) <= 1);
+    await touch('touchMove', [[x + 16,y]]);
+    await page.waitForFunction(target => Math.abs(parseFloat(
+      document.querySelector('.plot-crosshair-vertical').style.left)-target) <= 1, x+16);
+    if (process.env.GOLDBOT_SCREENSHOTS) {
+      await page.locator('.market-panel').screenshot({ path: path.join(process.env.GOLDBOT_SCREENSHOTS,
+        'goldbot-v32-crosshair-mobile.png') });
+    }
+    await touch('touchEnd', []);
+    await root.waitFor({ state: 'hidden' });
+
+    const getRange = () => page.evaluate(() => window.inspectChart().range);
+    const priorPan = await getRange();
+    await touch('touchStart', [[x,y]]);
+    for (const offset of [16,32,48,64]) await touch('touchMove', [[x+offset,y]]);
+    await touch('touchEnd', []);
+    await page.waitForFunction(range => Math.abs(window.inspectChart().range.from-range.from) > .1, priorPan);
+    const priorPinch = await getRange();
+    await touch('touchStart', [[x-18,y],[x+18,y]]);
+    for (const offset of [30,45,60]) await touch('touchMove', [[x-offset,y],[x+offset,y]]);
+    await touch('touchEnd', []);
+    await page.waitForFunction(range => {
+      const next = window.inspectChart().range;
+      return Math.abs((next.to-next.from)-(range.to-range.from)) > .1;
+    }, priorPinch);
+    assert.equal(await root.isVisible(), false);
+    assert.equal(await page.evaluate(() => localStorage.getItem('goldbot-drawings-XAUUSD-v1')), null);
+    await page.close();
   });
 });

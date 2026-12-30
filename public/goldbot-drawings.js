@@ -13,6 +13,71 @@ window.initGoldbotDrawings = function(chart, series) {
   layer.classList.add('drawing-svg');
   host.append(layer);
 
+  // Normal mode frees the price coordinate, but Lightweight Charts 4 still rounds time to a bar.
+  const crosshair = document.createElement('div');
+  crosshair.className = 'plot-crosshair';
+  crosshair.hidden = true;
+  crosshair.setAttribute('aria-hidden', 'true');
+  const [crossVertical, crossHorizontal, crossPrice, crossTime] =
+    ['vertical','horizontal','price','time'].map(name => {
+      const node = document.createElement('span');
+      node.className = 'plot-crosshair-' + name;
+      crosshair.append(node);
+      return node;
+    });
+  host.append(crosshair);
+  chart.applyOptions({ crosshair: {
+    vertLine: { visible: false, labelVisible: false },
+    horzLine: { visible: false, labelVisible: false }
+  } });
+  const dateFormat = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'UTC', month: 'short', day: 'numeric',
+    hour: '2-digit', minute: '2-digit', second: '2-digit'
+  });
+  let cursor = null;
+  let cursorDirty = false;
+  let touch = null;
+  let touchTimer;
+
+  function setCursor(event) {
+    cursor = event ? { x:event.clientX, y:event.clientY } : null;
+    cursorDirty = true;
+  }
+
+  function endTouch() {
+    clearTimeout(touchTimer);
+    touch = null;
+    setCursor(null);
+  }
+
+  host.addEventListener('pointerdown', event => {
+    if (event.pointerType !== 'touch') return;
+    endTouch();
+    if (!event.isPrimary || event.target.closest('.drawing-hit')) return;
+    touch = { id:event.pointerId, x:event.clientX, y:event.clientY, held:false };
+    touchTimer = setTimeout(() => {
+      touch.held = true;
+      setCursor(event);
+    }, 300);
+  }, { capture:true, passive:true });
+
+  host.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'touch') {
+      setCursor(event);
+      return;
+    }
+    if (touch?.id !== event.pointerId) return;
+    if (touch.held) setCursor(event);
+    else if (Math.hypot(event.clientX-touch.x,event.clientY-touch.y) > 8) endTouch();
+  }, { capture:true, passive:true });
+
+  host.addEventListener('pointerleave', () => setCursor(null));
+  for (const event of ['pointerup','pointercancel']) {
+    host.addEventListener(event, event => {
+      if (touch?.id === event.pointerId) endTouch();
+    }, { capture:true, passive:true });
+  }
+
   let mode = 'cursor';
   let first = null;
   let hover = null;
@@ -117,18 +182,17 @@ window.initGoldbotDrawings = function(chart, series) {
     return i-1+(time-data[i-1].time)/(data[i].time-data[i-1].time);
   }
 
-  function timeAt(x) {
-    const l = scale.coordinateToLogical(x);
-    if (!data.length || l === null) return null;
+  function timeAtLogical(l, interval = step()) {
+    if (!data.length || !Number.isFinite(l)) return null;
     const i = Math.floor(l);
-    if (i < 0) return data[0].time+l*step();
+    if (i < 0) return data[0].time+l*interval;
     if (i >= data.length-1)
-      return data[data.length-1].time+(l-data.length+1)*step();
+      return data[data.length-1].time+(l-data.length+1)*interval;
     return data[i].time+(l-i)*(data[i+1].time-data[i].time);
   }
 
   function point(x,y) {
-    const time = timeAt(x);
+    const time = timeAtLogical(scale.coordinateToLogical(x));
     const price = series.coordinateToPrice(y);
     return Number.isFinite(time) && Number.isFinite(price)
       ? {time,price} : null;
@@ -341,7 +405,7 @@ window.initGoldbotDrawings = function(chart, series) {
         const t = series.priceToCoordinate(d.target);
         if (!Number.isFinite(t)) return;
 
-        [[b.y,'#ef4444'],[t,'#39dc95']].forEach(([y,color]) => {
+        [[b.y,'var(--red)'],[t,'#39dc95']].forEach(([y,color]) => {
           shape('rect',{
             x:left,y:Math.min(a.y,y),
             width:right-left,height:Math.abs(y-a.y),
@@ -354,7 +418,7 @@ window.initGoldbotDrawings = function(chart, series) {
                    Math.abs(d.b.price-d.a.price);
 
         label(left+5,a.y-5,'Entry '+d.a.price.toFixed(2),'#e5c46b');
-        label(left+5,b.y-5,'SL '+d.b.price.toFixed(2),'#ef4444');
+        label(left+5,b.y-5,'SL '+d.b.price.toFixed(2),'var(--red)');
         label(left+5,t-5,'TP1 '+d.target.toFixed(2),'#39dc95');
         label(left+5,(a.y+t)/2,'R:R 1:'+rr.toFixed(2),'#39dc95');
 
@@ -374,8 +438,39 @@ window.initGoldbotDrawings = function(chart, series) {
     while (layer.children.length > shapeIndex) layer.lastElementChild.remove();
   }
 
+  function renderCrosshair(w,h,origin,next) {
+    if (!cursor) {
+      crosshair.hidden = true;
+      return;
+    }
+    const rect = host.getBoundingClientRect();
+    const x = cursor.x-rect.left;
+    const y = cursor.y-rect.top;
+    if (x < 0 || x >= w || y < 0 || y >= h || origin === next) {
+      crosshair.hidden = true;
+      return;
+    }
+
+    const activeFrame = document.querySelector('[data-tf][aria-pressed=true]')?.dataset.tf;
+    const interval = { M5:300,M15:900,H1:3600,H4:14400 }[activeFrame];
+    const time = timeAtLogical((x-origin)/(next-origin),interval);
+    const price = series.coordinateToPrice(y);
+    if (!Number.isFinite(time) || !Number.isFinite(price)) {
+      crosshair.hidden = true;
+      return;
+    }
+    crossPrice.textContent = price.toFixed(2);
+    crossTime.textContent = dateFormat.format(time*1000) + ' UTC';
+    crosshair.hidden = false;
+    crossVertical.style.cssText = 'left:'+x+'px;height:'+h+'px';
+    crossHorizontal.style.cssText = 'top:'+y+'px;width:'+w+'px';
+    crossPrice.style.cssText = 'top:'+y+'px;left:'+w+'px';
+    const half = Math.min(crossTime.offsetWidth/2,w/2);
+    crossTime.style.cssText = 'top:'+h+'px;left:'+Math.max(half,Math.min(w-half,x))+'px';
+  }
+
   function update() {
-    if (!document.hidden && (dirty || drawings.length || first)) {
+    if (!document.hidden && (dirty || drawings.length || first || cursor || cursorDirty)) {
       const w = scale.width();
       const h = Math.max(0,host.clientHeight-scale.height());
       const anchor = data.at(-1);
@@ -384,11 +479,12 @@ window.initGoldbotDrawings = function(chart, series) {
         series.priceToCoordinate(anchor.close),series.priceToCoordinate(anchor.close + 1)
       ] : [w,h];
       // Price-axis drags can change the projection without a time-scale event.
-      if (dirty || viewport.some((value,index) => value !== previousViewport?.[index])) {
-        render(w,h);
-        previousViewport = viewport;
-        dirty = false;
-      }
+      const changed = viewport.length !== previousViewport?.length ||
+        viewport.some((value,index) => value !== previousViewport?.[index]);
+      if (dirty || changed) render(w,h);
+      if (cursorDirty || (cursor && (dirty || changed))) renderCrosshair(w,h,viewport[2],viewport[3]);
+      previousViewport = viewport;
+      cursorDirty = dirty = false;
     }
     requestAnimationFrame(update);
   }

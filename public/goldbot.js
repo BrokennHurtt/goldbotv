@@ -192,6 +192,8 @@
   let tf = 'M15';
   let candleRequest, signalRequest, currentChartTf;
   let liveBid, bidLine, candleSnapshot;
+  const bullish = '#39dc95';
+  const bearish = getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
   const frameSeconds = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
 
   function freshBid(quote) {
@@ -212,21 +214,45 @@
         series.removePriceLine(bidLine);
         bidLine = null;
         series.applyOptions({ lastValueVisible: true, priceLineVisible: true });
+        separateOverlayLines();
       }
       return;
     }
-    if (!bidLine) {
-      series.applyOptions({ lastValueVisible: false, priceLineVisible: false });
-      bidLine = series.createPriceLine({ price: liveBid.price, color: '#39dc95',
-        axisLabelVisible: true, lineVisible: false });
-    } else bidLine.applyOptions({ price: liveBid.price });
 
     const last = candles.at(-1);
-    if (candleSnapshot?.tf !== tf || candleSnapshot.stale ||
-        liveBid.at < candleSnapshot.cachedAt || !forming(last.time, liveBid.at) ||
-        !forming(last.time, Date.now()) || last.close === liveBid.price) return;
-    series.update({ ...last, close: liveBid.price,
-      high: Math.max(last.high, liveBid.price), low: Math.min(last.low, liveBid.price) });
+    const canUpdateCandle = candleSnapshot?.tf === tf && !candleSnapshot.stale &&
+      liveBid.at >= candleSnapshot.cachedAt && forming(last.time, liveBid.at) && forming(last.time, Date.now());
+    const close = canUpdateCandle ? liveBid.price : last.close;
+    if (close !== last.close) {
+      series.update({ ...last, close,
+        high: Math.max(last.high, close), low: Math.min(last.low, close) });
+    }
+
+    const color = close >= last.open ? bullish : bearish;
+    const style = { price: liveBid.price, color, axisLabelColor: color };
+    if (!bidLine) {
+      series.applyOptions({ lastValueVisible: false, priceLineVisible: false });
+      bidLine = series.createPriceLine({ ...style, lineStyle: LightweightCharts.LineStyle.Dotted,
+        axisLabelVisible: true, lineVisible: true });
+    } else bidLine.applyOptions(style);
+    separateOverlayLines();
+  }
+
+  function separateOverlayLines() {
+    const bidPrice = bidLine && format(bidLine.options().price);
+    const coincident = [];
+    for (const line of lines) {
+      const options = line.options();
+      const overlaps = Boolean(bidPrice && format(options.price) === bidPrice);
+      if (overlaps) coincident.push(options.title);
+      if (options.axisLabelVisible === overlaps) {
+        line.applyOptions({ axisLabelVisible: !overlaps, lineVisible: !overlaps });
+      }
+    }
+    if (bidLine) {
+      const title = coincident.length ? 'Bid · ' + coincident.join(' / ') : '';
+      if (bidLine.options().title !== title) bidLine.applyOptions({ title });
+    }
   }
 
   function overlays() {
@@ -242,11 +268,12 @@
     const entry = selected.entryLow === selected.entryHigh
       ? [['Entry', selected.entryLow, '#f0bd62']]
       : [['Entry high', selected.entryHigh, '#f0bd62'], ['Entry low', selected.entryLow, '#f0bd62']];
-    for (const [title, price, color] of [...entry, ['SL', selected.sl, '#ff8f9e'], ['TP1', selected.tp1, '#57d9aa']]) {
+    for (const [title, price, color] of [...entry, ['SL', selected.sl, bearish], ['TP1', selected.tp1, '#57d9aa']]) {
       if (Number.isFinite(price) && price > 0) {
         lines.push(series.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
       }
     }
+    separateOverlayLines();
   }
 
   async function loadCandles(reset = false) {
@@ -313,13 +340,16 @@
     }
     chart = LightweightCharts.createChart($('candles'), {
       autoSize: true, layout: { background: { color: '#090909' }, textColor: '#92949d', fontFamily: 'Inter, Segoe UI, sans-serif' },
+      crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+      trackingMode: { exitMode: LightweightCharts.TrackingModeExitMode.OnTouchEnd },
       grid: { vertLines: { color: '#1d1e21' }, horzLines: { color: '#1d1e21' } },
       rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true },
       handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true }
     });
-    series = chart.addCandlestickSeries({ upColor: '#39dc95', downColor: '#b58af5',
-      borderVisible: false, wickUpColor: '#39dc95', wickDownColor: '#b58af5' });
+    series = chart.addCandlestickSeries({ upColor: bullish, downColor: bearish,
+      borderVisible: true, borderUpColor: bullish, borderDownColor: bearish,
+      wickUpColor: bullish, wickDownColor: bearish });
     window.initGoldbotDrawings?.(chart, series);
     document.querySelectorAll('[data-tf]').forEach(button => button.addEventListener('click', () => {
       if (tf === button.dataset.tf) return;
@@ -394,6 +424,7 @@
         const total = groups.reduce((sum, [, count]) => sum + count, 0);
         $('stats-outcomes').replaceChildren(...groups.map(([key, count]) => {
           const row = element('div', undefined, 'outcome');
+          row.dataset.outcome = key;
           const progress = element('progress');
           progress.max = total || 1;
           progress.value = count;
