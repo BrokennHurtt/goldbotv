@@ -62,18 +62,29 @@
     $('days').addEventListener('change', syncFilter);
   }
 
+  let quotePending = false;
   async function quote() {
+    if (quotePending) return;
+    quotePending = true;
     try {
       const q = await request('/api/dashboard/quote', AbortSignal.timeout(5000));
-      if (!Number.isFinite(q.price)) throw new Error('Quote unavailable');
-      const live = !q.preview && !q.stale && Number.isFinite(q.at) && Date.now() - q.at <= 20000;
+      if (!Number.isFinite(q.price) || q.price <= 0) throw new Error('Quote unavailable');
+      const live = !q.preview && !q.stale && freshBid(q);
+      if (isDashboard) {
+        liveBid = live ? q : null;
+        updateChartBid();
+      }
       if (isDashboard) {
         $('quote').textContent = format(q.price);
         $('quote-time').textContent = q.preview ? 'Sample quote' : Number.isFinite(q.at) ? stamp(q.at) : 'Last available quote';
       }
       feed(live ? 'live' : 'stale', q.preview ? 'Local preview · sample data' : live ? 'Live market feed' : 'Last available quote');
     } catch {
+      liveBid = null;
+      updateChartBid();
       feed('stale', 'Quote unavailable');
+    } finally {
+      quotePending = false;
     }
   }
 
@@ -180,6 +191,43 @@
   let chart, series, lines = [];
   let tf = 'M15';
   let candleRequest, signalRequest, currentChartTf;
+  let liveBid, bidLine, candleSnapshot;
+  const frameSeconds = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
+
+  function freshBid(quote) {
+    const age = Date.now() - quote?.at;
+    return Number.isFinite(quote?.price) && quote.price > 0 && age >= 0 && age <= 20000;
+  }
+
+  function forming(time, at) {
+    const seconds = frameSeconds[tf];
+    return time === Math.floor(at / 1000 / seconds) * seconds;
+  }
+
+  function updateChartBid() {
+    if (!series) return;
+    const candles = series.data();
+    if (!freshBid(liveBid) || !candles.length) {
+      if (bidLine) {
+        series.removePriceLine(bidLine);
+        bidLine = null;
+        series.applyOptions({ lastValueVisible: true, priceLineVisible: true });
+      }
+      return;
+    }
+    if (!bidLine) {
+      series.applyOptions({ lastValueVisible: false, priceLineVisible: false });
+      bidLine = series.createPriceLine({ price: liveBid.price, color: '#39dc95',
+        axisLabelVisible: true, lineVisible: false });
+    } else bidLine.applyOptions({ price: liveBid.price });
+
+    const last = candles.at(-1);
+    if (candleSnapshot?.tf !== tf || candleSnapshot.stale ||
+        liveBid.at < candleSnapshot.cachedAt || !forming(last.time, liveBid.at) ||
+        !forming(last.time, Date.now()) || last.close === liveBid.price) return;
+    series.update({ ...last, close: liveBid.price,
+      high: Math.max(last.high, liveBid.price), low: Math.min(last.low, liveBid.price) });
+  }
 
   function overlays() {
     if (!series) return;
@@ -208,7 +256,9 @@
     candleRequest = controller;
     const chosen = tf;
     if (reset) {
+      candleSnapshot = null;
       series.setData([]);
+      updateChartBid();
       $('chart-message').hidden = false;
       $('chart-message').textContent = 'Loading market candles…';
     }
@@ -219,24 +269,36 @@
       if (!data.candles.length) throw new Error('No candles');
       const scale = chart.timeScale();
       const logical = scale.getVisibleLogicalRange();
-      const oldLength = series.data().length;
-      const atRight = logical && logical.to >= oldLength - 2;
+      const previous = series.data();
+      const visible = scale.getVisibleRange();
+      const atRight = logical && logical.to >= previous.length - 2;
+      const last = data.candles.at(-1);
+      const prior = previous.at(-1);
+      if (!reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
+        last.high = Math.max(last.high, prior.high);
+        last.low = Math.min(last.low, prior.low);
+      }
       series.setData(data.candles);
+      candleSnapshot = { tf: chosen, cachedAt: data.cachedAt ?? 0, stale: data.stale || data.preview };
       if (reset || !logical || currentChartTf !== chosen) {
         const last = data.candles.length - 1;
         scale.setVisibleLogicalRange({ from: Math.max(0, last - ($('candles').clientWidth < 500 ? 38 : 75)), to: last + 3 });
       } else if (atRight) {
         const last = data.candles.length - 1, span = logical.to - logical.from;
         scale.setVisibleLogicalRange({ from: last + 3 - span, to: last + 3 });
+      } else if (visible && previous[0]?.time !== data.candles[0].time) {
+        scale.setVisibleRange(visible);
       } else {
         scale.setVisibleLogicalRange(logical);
       }
       currentChartTf = chosen;
+      updateChartBid();
       $('chart-message').hidden = true;
       $('chart-caption').textContent = chosen + ' candlesticks · UTC' + (data.preview ? ' · Sample candles' : data.stale ? ' · Last available candles' : '');
       if (isDashboard && data.quality) window.dispatchEvent(new CustomEvent('goldbot-chart-quality', { detail: data.quality }));
     } catch {
       if (controller.signal.aborted) return;
+      candleSnapshot = null;
       if (!series.data().length) {
         $('chart-message').hidden = false;
         $('chart-message').textContent = 'Market candles unavailable.';
@@ -350,7 +412,7 @@
   }
 
   quote();
-  setInterval(() => { if (!document.hidden) quote(); }, 5000);
+  setInterval(() => { if (!document.hidden) quote(); }, 2000);
   if (isDashboard) {
     setupChart();
     setInterval(() => { if (!document.hidden) loadCandles(); }, 30000);

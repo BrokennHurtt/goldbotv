@@ -78,12 +78,58 @@
     }
     card.append(head, rows, summary);
     target.replaceChildren(card);
+    target.dataset.hasResult = 'true';
     if (updateChart) window.dispatchEvent(new CustomEvent('goldbot-analysis-levels', {
       detail: side === 'pending' || payload.historical ? null : { entryLow, entryHigh, sl, tp1 }
     }));
   }
 
   const receiptKey = 'goldbot-v2-market-request';
+  const actions = { market: $('market-run'), free: $('free-analysis'), image: $('image-run') };
+  const requestTimeout = 120000;
+
+  function loading(name, action) {
+    const button = actions[action];
+    const label = Array.from(button.childNodes).find(node => node.nodeType === Node.TEXT_NODE && node.textContent.trim());
+    const original = label.textContent;
+    label.textContent = 'Analyzing...';
+    button.dataset.loading = action;
+    button.prepend(make('span', undefined, 'analysis-spinner'));
+
+    const progress = make('div', undefined, 'analysis-progress');
+    progress.dataset.action = action;
+    const status = make('div', undefined, 'analysis-progress-label');
+    const description = make('span', name === 'image' ? 'AI is analyzing your chart...' : 'AI is analyzing XAUUSD...');
+    description.setAttribute('role', 'status');
+    const elapsed = make('span', '0s');
+    elapsed.setAttribute('aria-hidden', 'true');
+    status.append(description, elapsed);
+    const bar = make('div', undefined, 'analysis-progress-track');
+    bar.setAttribute('aria-hidden', 'true');
+    bar.append(make('span'));
+    progress.append(status, bar);
+    $(name + '-message').after(progress);
+
+    const target = $(name + '-result');
+    if (target.dataset.hasResult) markHistorical(target, true);
+    if (name === 'market') window.dispatchEvent(new CustomEvent('goldbot-analysis-levels', { detail: null }));
+    const start = performance.now();
+    const timer = setInterval(() => {
+      elapsed.textContent = Math.floor((performance.now() - start) / 1000) + 's';
+    }, 1000);
+    return () => {
+      clearInterval(timer);
+      progress.remove();
+      button.querySelector('.analysis-spinner').remove();
+      delete button.dataset.loading;
+      label.textContent = original;
+    };
+  }
+
+  function markHistorical(target, historical) {
+    target.querySelector('.analysis-history-label')?.remove();
+    if (historical) target.prepend(make('p', 'Historical', 'analysis-history-label'));
+  }
   async function run(action) {
     if (busy) return;
     const name = action === 'image' ? 'image' : 'market';
@@ -91,12 +137,17 @@
     if (action === 'image' && !image) { message.textContent = 'Choose or paste a chart image first.'; return; }
     if (!authorization) { showAuth(action); return; }
     busy = true;
-    const controls = [$('market-run'), $('free-analysis'), $('image-run')];
+    const controls = Object.values(actions);
     controls.forEach(control => { control.disabled = true; });
-    let requestId, existing;
+    let requestId, existing, finishLoading, deadline;
+    const controller = new AbortController();
+    function status(text, state) {
+      message.textContent = text;
+      message.dataset.state = state;
+    }
     try {
-      message.textContent = 'Working…';
-      const options = { headers: { Authorization: authorization, Accept: 'application/json' }, cache: 'no-store' };
+      const options = { headers: { Authorization: authorization, Accept: 'application/json' },
+        cache: 'no-store', signal: controller.signal };
       let url = '/api/analyze';
       if (action === 'free') {
         url = '/api/free?symbol=XAUUSD&tf=M15';
@@ -115,16 +166,19 @@
           options.body = JSON.stringify({ symbol: 'XAUUSD' });
         }
       }
+      status('', 'loading');
+      finishLoading = loading(name, action);
+      deadline = setTimeout(() => controller.abort(), requestTimeout);
       const response = await fetch(url, options);
       if (response.status === 401 || response.status === 403) {
         if (requestId && !existing) sessionStorage.removeItem(receiptKey);
         authorization = null;
-        message.textContent = 'Website credentials were not accepted.';
+        status('Website credentials were not accepted.', 'error');
         return;
       }
       const payload = await response.json();
       if (response.status === 202 && payload.processing) {
-        message.textContent = 'Analysis is running. Select Analyze to check the same request.';
+        status('Analysis is running. Select Analyze to check the same request.', 'pending');
         return;
       }
       if (requestId && response.status === 404) {
@@ -137,11 +191,19 @@
         throw new Error(typeof payload.error === 'string' ? payload.error : 'Analysis unavailable.');
       }
       if (requestId) sessionStorage.removeItem(receiptKey);
-      result($(name + '-result'), payload, name === 'market');
-      message.textContent = payload.historical ? 'Historical analysis result.' : 'Analysis complete.';
+      const target = $(name + '-result');
+      result(target, payload, name === 'market');
+      markHistorical(target, Boolean(payload.historical));
+      status(payload.historical ? 'Historical analysis result.' : 'Analysis complete.', 'success');
     } catch (error) {
-      message.textContent = error.message || 'Analysis unavailable.';
+      status(controller.signal.aborted
+        ? (requestId ? 'Analysis timed out. Select Analyze to check the same request.' : 'Analysis timed out. No automatic retry was sent.')
+        : error instanceof TypeError
+          ? (requestId ? 'Connection lost. Select Analyze to check the same request.' : 'Connection lost. No automatic retry was sent.')
+          : (error.message || 'Analysis unavailable.'), 'error');
     } finally {
+      clearTimeout(deadline);
+      finishLoading?.();
       busy = false;
       controls.forEach(control => { control.disabled = false; });
     }

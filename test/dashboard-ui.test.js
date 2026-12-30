@@ -143,14 +143,14 @@ test('20 concurrent chart requests share one MT5 bridge chain and avoid paid pro
   t.diagnostic('20 concurrent + 1 backoff request: chart upstream=1');
 });
 
-test('cold failures back off for 2, 4, 8, 16 and at most 30 seconds, then recover', async t => {
+test('cold quote failures preserve the old 5, 5, 10, 20 and 30 second retry cadence', async t => {
   let time = now, calls = 0, healthy = false;
   const handle = createDashboard({ now: () => time, async getQuote() {
     calls++;
     if (!healthy) throw Error('outage');
     return { price: 3100, ts: time / 1000 };
   } });
-  for (const [i, delay] of [2000,4000,8000,16000,30000,30000].entries()) {
+  for (const [i, delay] of [5000,5000,10000,20000,30000,30000].entries()) {
     assert.equal((await request(handle, '/api/price')).status, 503);
     time += delay - 1;
     assert.equal((await request(handle, '/api/dashboard/quote')).status, 503);
@@ -184,7 +184,7 @@ test('last known quote and chart preserve source timestamps and report stale unt
   assert.equal((await body('/api/price')).stale, false);
   const freshChart = await body('/api/dashboard/chart');
   healthy = false;
-  time += 2499;
+  time += 1999;
   await body('/api/dashboard/quote');
   assert.equal(prices, 1);
   time++;
