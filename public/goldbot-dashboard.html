@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090f1d">
+  <title>GOLDBOT · Market Dashboard</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/goldbot.css">
+  <script src="/lwc.js" defer></script>
+  <script src="/goldbot.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div class="shell">
+    <aside class="rail">
+      <a class="brand" href="/"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span><span>GOLD<span>BOT</span><small>XAUUSD MARKET DESK</small></span></a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="/"><i aria-hidden="true">◈</i><span>Dashboard</span></a>
+        <a href="/signals"><i aria-hidden="true">ϟ</i><span>Signals</span></a>
+        <a href="/history"><i aria-hidden="true">◷</i><span>History</span></a>
+        <a href="/statistics"><i aria-hidden="true">▥</i><span>Statistics</span></a>
+        <a href="/analysis"><i aria-hidden="true">✧</i><span>AI Analysis</span></a>
+      </nav>
+      <div class="rail-end"><span class="dot"></span> XAUUSD <span>·</span> Spot Gold</div>
+    </aside>
+    <main id="main">
+      <header class="page-head">
+        <div><p class="eyebrow" id="page-kicker">MARKET OVERVIEW</p><h1 id="page-title">Dashboard</h1></div>
+        <span class="feed" id="feed"><i class="dot"></i><span>Connecting</span></span>
+      </header>
+      <div class="dashboard-grid" id="dashboard-view">
+        <section class="panel market-panel" aria-labelledby="chart-title">
+          <div class="market-head">
+            <div class="instrument"><span class="instrument-mark" aria-hidden="true">◆</span><div><h2 id="chart-title">XAUUSD</h2><p>Gold Spot / US Dollar</p></div></div>
+            <div class="quote"><strong id="quote">—</strong><small id="quote-time">Awaiting quote</small></div>
+          </div>
+          <div class="chart-frame" id="chart-frame">
+            <div class="chart-toolbar">
+              <div class="segments" aria-label="Chart timeframe">
+                <button type="button" data-tf="M5" aria-pressed="false">5m</button>
+                <button type="button" data-tf="M15" aria-pressed="true">15m</button>
+                <button type="button" data-tf="H1" aria-pressed="false">1h</button>
+                <button type="button" data-tf="H4" aria-pressed="false">4h</button>
+              </div>
+              <div class="chart-actions">
+                <button type="button" id="zoom-out" aria-label="Zoom out" title="Zoom out">−</button>
+                <button type="button" id="zoom-in" aria-label="Zoom in" title="Zoom in">+</button>
+                <button type="button" id="chart-reset" aria-label="Reset chart view" title="Reset chart view">↺</button>
+                <button type="button" id="fullscreen" aria-label="Enter fullscreen" title="Fullscreen" aria-pressed="false">⛶</button>
+              </div>
+            </div>
+            <div class="chart-plot"><div id="candles" role="img" aria-label="XAUUSD candlestick chart"></div><p id="chart-message" class="chart-message" role="status">Loading market candles…</p></div>
+          </div>
+          <p class="chart-foot" id="chart-caption">M15 candlesticks · UTC</p>
+        </section>
+        <section class="panel signal-panel" aria-labelledby="signal-title">
+          <div class="section-head"><h2 id="signal-title">Latest signal</h2><a href="/signals">All signals <span aria-hidden="true">→</span></a></div>
+          <div id="latest-signal"><p class="empty">Loading published signals…</p></div>
+        </section>
+        <section class="panel overview-panel">
+          <div class="section-head"><h2>30-day performance</h2><a href="/statistics">Statistics <span aria-hidden="true">→</span></a></div>
+          <div class="metrics" id="overview-metrics"></div>
+        </section>
+      </div>
+      <section class="panel subpage" id="list-view" hidden>
+        <div class="section-head"><h2 id="list-title">Recent signals</h2><label class="period">Period <select id="days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
+        <p class="data-note" id="list-note"></p>
+        <div class="signal-list" id="signal-list"></div>
+      </section>
+      <section class="panel subpage" id="statistics-view" hidden>
+        <div class="section-head"><h2>Published scanner results</h2><label class="period">Period <select id="stats-days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option></select></label></div>
+        <div class="metrics" id="stats-metrics"></div>
+        <div class="outcomes" id="stats-outcomes"></div>
+        <p class="data-note" id="stats-note">Win rate uses resolved WIN and LOSS signals.</p>
+      </section>
+      <section class="panel subpage analysis-panel" id="analysis-view" hidden>
+        <div class="analysis-symbol" aria-hidden="true">✧</div>
+        <div><h2>XAUUSD analysis workspace</h2><p>Open the analysis workspace to review market structure, rationale and chart overlays, or analyze a chart image.</p>
+        <div class="analysis-actions"><a class="button primary" href="/index.html">Open analysis workspace</a><a class="button" href="/photo">Analyze chart image</a></div></div>
+      </section>
+      <footer class="footer"><span>GOLDBOT</span><span>XAUUSD · UTC timestamps</span></footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -19,6 +19,30 @@ function loadEnv() {
 loadEnv();
 
 const PUB = path.join(__dirname, 'public');
+const { adminAuthorized, createDashboard } = require('./lib/dashboard-ui');
+const publicBridgeUrl = (process.env.MT5_URL || 'http://127.0.0.1:5001').replace(/\/+$/, '');
+async function publicBridge(pathname) {
+  const response = await fetch(publicBridgeUrl + pathname, { signal: AbortSignal.timeout(9000) });
+  if (!response.ok) throw new Error('Bridge unavailable');
+  return response.json();
+}
+const publicDashboard = createDashboard({
+  directory: PUB,
+  listSince: since => require('./lib/store').listSince(since),
+  getNews: () => require('./lib/news').getNews(),
+  getCalendar: () => require('./lib/cal').get(),
+  getQuote: () => publicBridge('/price'),
+  async getCandles(_symbol, tf, limit) {
+    // Public chart requests must not draw from scanner/tracker provider credits.
+    const query = new URLSearchParams({ tf, n: String(limit), tracker: '1' });
+    const result = await publicBridge('/candles?' + query);
+    if (result.error || result.source_symbol !== 'XAUUSD' || result.price_basis !== 'bid' ||
+        !Array.isArray(result.candles)) throw new Error('Unexpected chart bridge response');
+    return result.candles.slice(-limit).map(candle => ({ ...candle, t: Number(candle.t) / 1000 }));
+  }
+});
+const publicReads = new Set(['/api/ping']);
+const adminWrites = new Set(['/api/scan/start', '/api/scan/stop', '/api/scan/once', '/api/track']);
 require('./lib/scanner-api').boot();
 const PORT = Number(process.env.PORT || 3000);
 const SB_URL = (process.env.SUPABASE_URL || '').replace(/\/+$/, '');
@@ -260,9 +284,22 @@ http.createServer(async (req, res) => {
   if (pathname === '/photo') pathname = '/photo.html';
 
   try {
-    if (pathname === '/api/news') {
-      const news = await require('./lib/news').getNews();
-      return send(res, 200, news);
+    if (await publicDashboard(req, res, u)) return;
+    const publicRead = publicReads.has(pathname);
+    if (publicRead && req.method !== 'GET' && req.method !== 'HEAD') {
+      res.setHeader('Allow', 'GET, HEAD');
+      return send(res, 405, { error: 'Method not allowed' });
+    }
+    if (!publicRead && !adminAuthorized(req.headers.authorization, process.env)) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pujix", charset="UTF-8"', 'Cache-Control': 'no-store' });
+      return res.end('Auth required');
+    }
+    if (adminWrites.has(pathname) && req.method !== 'POST') {
+      res.setHeader('Allow', 'POST');
+      return send(res, 405, { error: 'Method not allowed' });
+    }
+    if (!publicRead && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) {
+      return send(res, 403, { error: 'Cross-site request rejected' });
     }
     if (pathname === '/api/dbg') {
       const out = {};
@@ -328,26 +365,10 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     } catch (e) { return send(res, 404, { error: 'scanner.html missing' }); }
   }
   if (pathname.indexOf('/api/scanner') === 0) { return require('./lib/scanner-api').handle(req, res, pathname, null, send, checkKey); }
-  if (pathname === '/api/cal') { try { return send(res, 200, await require('./lib/cal').get()); } catch (e) { return send(res, 200, { items: [], note: e.message }); } }
   if (pathname.indexOf('/api/scalp') === 0) { return require('./lib/scalp-route').handle(req, res, pathname, null, send, checkKey).catch(function (e) { try { send(res, 500, { error: 'scalp: ' + e.message }); } catch (x) {} }); }
   if (pathname === '/api/auth') { const _k = await checkKey(req.headers['x-access-key']); return send(res, 200, _k ? { ok: true, plan: _k.plan, exp: _k.expires_at } : { ok: false }); }
     if ((pathname === '/api/analyze' || pathname === '/api/analyze-photo') && !(await checkKey(req.headers['x-access-key']))) return send(res, 401, { error: 'key required' });
     if (pathname === '/api/request-key' && req.method === 'POST') { const _em = String(u.searchParams.get('email') || '').slice(0, 120); if (!_em || _em.indexOf('@') < 0) return send(res, 400, { ok: false }); try { const _tk = process.env.BOT_TOKEN; const _ch = process.env.ADMIN_CHAT_ID; if (_tk && _ch) { const _msg = 'New key request' + String.fromCharCode(10,10) + 'email: ' + _em + String.fromCharCode(10) + 'time: ' + new Date().toISOString() + String.fromCharCode(10,10) + '/newkey 1d'; await fetch('https://api.telegram.org/bot' + _tk + '/sendMessage', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ chat_id: _ch, text: _msg }) }); } return send(res, 200, { ok: true }); } catch (e) { return send(res, 200, { ok: false, err: e.message }); } }
-    if (pathname === '/api/price') {
-      if (global.PRICE && Date.now() - global.PRICE.at < 800 && global.PRICE.v) {
-        return send(res, 200, { price: global.PRICE.v });
-      }
-      try {
-        const gr = await fetch('http://127.0.0.1:5001/price');
-        const gj = await gr.json();
-        const gp = Number(gj.price);
-        if (isFinite(gp) && gp > 0) {
-          global.PRICE = { at: Date.now(), v: gp };
-          return send(res, 200, { price: gp });
-        }
-      } catch (e) {}
-      try { const _m = await require('./lib/market').getCandles('XAUUSD','M15',3); if (_m && _m.length) { const _lp = Number(_m[_m.length-1].c); if (isFinite(_lp) && _lp > 0) { global.PRICE = { at: Date.now(), v: _lp }; return send(res, 200, { price: _lp }); } } } catch (e) {} return send(res, 200, { price: null });
-    }
       if (pathname === '/api/quality') {
     try {
       const qq = new URL(req.url, 'http://x').searchParams;
@@ -364,21 +385,7 @@ if (pathname === '/api/blog') { try { const t = require('fs').readFileSync('/tmp
     return;
   }
 
-function _authed(req) {
-  const bp = process.env.BASIC_PASS || '';
-  if (!bp) return true;
-  const h = req.headers.authorization || '';
-  if (h.indexOf('Basic ') !== 0) return false;
-  let d = '';
-  try { d = Buffer.from(h.slice(6), 'base64').toString(); } catch (e) { return false; }
-  return d === ((process.env.BASIC_USER || 'admin') + ':' + bp);
-}
 if (pathname === '/api/ping') return send(res, 200, { ok: true });
-if (!_authed(req)) {
-  res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pujix", charset="UTF-8"' });
-  res.end('Auth required');
-  return;
-}
 
 if (pathname.indexOf('/api/scan') === 0) {
   return require('./lib/scanner-api').handle(req, res, pathname, u, send);
@@ -519,7 +526,7 @@ if (pathname === '/api/chat' && req.method === 'POST') {
   }
   return;
 }
-    if (!f.startsWith(PUB) || !fs.existsSync(f)) return send(res, 404, { error: 'not found' });
+    if (!f.startsWith(PUB + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return send(res, 404, { error: 'not found' });
     res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' });
     fs.createReadStream(f).pipe(res);
   } catch (e) {

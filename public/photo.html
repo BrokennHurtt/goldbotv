@@ -63,8 +63,8 @@ p{font-size:11.5px;line-height:1.6;color:#a9b7c9;margin:0}
   .v{font-size:22px}
 }
 </style>
-</head>
-<body>
+<link rel="stylesheet" href="/goldbot.css"></head>
+<body class="goldbot-legacy">
 <div class="app">
   <header>
     <a class="back" href="/">&#8592;</a>
@@ -100,7 +100,6 @@ p{font-size:11.5px;line-height:1.6;color:#a9b7c9;margin:0}
       <div class="row"><span>Entry</span><b id="entry">&mdash;</b></div>
       <div class="row"><span>Stop Loss</span><b id="sl">&mdash;</b></div>
       <div class="row"><span>TP1</span><b id="tp1">&mdash;</b></div>
-      <div class="row"><span>TP2</span><b id="tp2">&mdash;</b></div>
       <div class="block"><span>RATIONALE</span><p id="rationale">&mdash;</p></div>
     </div>
   </section>
@@ -129,7 +128,6 @@ function paint(s) {
   el('entry').textContent = (en.low && en.high) ? (en.low + ' - ' + en.high) : (en.low || en.high || '—');
   el('sl').textContent = (s.stop_loss && Number(s.stop_loss)) ? s.stop_loss : '—';
   el('tp1').textContent = (s.tp1 && Number(s.tp1)) ? s.tp1 : '—';
-  el('tp2').textContent = (s.tp2 && Number(s.tp2)) ? s.tp2 : '—';
   el('rationale').textContent = s.rationale || '—';
   el('pv2').textContent = e.textContent;
   el('pc2').textContent = el('conf').textContent;

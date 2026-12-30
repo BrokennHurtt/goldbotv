@@ -1,0 +1,263 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const test = require('node:test');
+const { createDashboard } = require('../lib/dashboard-ui');
+
+const root = path.join(__dirname, '..');
+const source = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+const auth = 'Basic ' + Buffer.from('admin:fixture-password').toString('base64');
+const now = Date.now();
+const row = { id: 1, at: now, symbol: 'XAUUSD', src: 'scan', sent: true, verdict: 'BUY',
+  status: 'win', entry_low: 3100, entry_high: 3101, sl: 3090, tp1: 3112, tp2: 9999, result_r: 1.1,
+  valid_minutes: 120, tracker_fill_provenance: { provider: 'internal' }, secret: 'private' };
+
+function server(password, fetch) {
+  let handle, calls = 0;
+  const deps = {
+    dotenv: { config() {} },
+    fs: { ...fs, existsSync: file => !file.endsWith('.env') && fs.existsSync(file) },
+    http: { createServer: fn => { handle = fn; return { listen() {} }; } },
+    './lib/dashboard-ui': require('../lib/dashboard-ui'),
+    './lib/scanner-api': { boot() {}, handle: (_, res, route, _url, send) => {
+      calls++; return send(res, 200, { action: route });
+    } },
+    './lib/telegram': { start() { assert.fail('Telegram started'); } },
+    './lib/tracker': { updateOpen() { assert.fail('Tracker executed'); } }
+  };
+  vm.runInNewContext(source, {
+    __dirname: root, process: { env: { BASIC_PASS: password, TELEGRAM_WORKER: '0' } }, URL, URLSearchParams, Buffer, AbortSignal, fetch,
+    require: id => Object.hasOwn(deps, id) ? deps[id] : require(id), setInterval() {}, console
+  });
+  return { handle, calls: () => calls };
+}
+
+async function request(handler, url, method = 'GET', headers = {}, peer = '127.0.0.1') {
+  const output = {};
+  const response = {
+    setHeader(k, v) { (output.headers ??= {})[k] = v; },
+    writeHead(status, headers) { output.status = status; Object.assign(output.headers ??= {}, headers); },
+    end(body) { output.body = body?.toString(); }
+  };
+  await handler({ url, method, headers, socket: { remoteAddress: peer } }, response, new URL(url, 'http://localhost'));
+  return output;
+}
+
+test('all dashboard pages and chart assets are public, admin routes fail closed without credentials', async () => {
+  for (const password of ['', 'fixture-password']) {
+    const app = server(password);
+    for (const route of ['/', '/dashboard', '/signals', '/history', '/statistics', '/analysis', '/goldbot.css', '/lwc.js']) {
+      assert.equal((await request(app.handle, route)).status, 200, route);
+    }
+    for (const route of ['/index.html', '/scanner', '/api/scan/status', '/api/scan/start', '/api/scan/stop',
+      '/api/scan/once', '/api/scanner/once', '/api/track', '/api/export', '/api/flip', '/api/free',
+      '/api/dbg', '/api/blog', '/api/prompt', '/api/request-key', '/api/scalp/start', '/api/analyze',
+      '/api/chat', '/api/auth', '/api/chart', '/api/stats', '/.env', '/%2e%2e/.env']) {
+      assert.equal((await request(app.handle, route)).status, 401, route);
+    }
+    assert.equal(app.calls(), 0);
+  }
+});
+
+test('scanner mutations require authenticated same-origin POST', async () => {
+  const app = server('fixture-password');
+  assert.equal((await request(app.handle, '/api/scan/start', 'GET', { authorization: auth })).status, 405);
+  assert.equal((await request(app.handle, '/api/scan/start', 'POST', { authorization: auth, 'sec-fetch-site': 'cross-site' })).status, 403);
+  assert.equal((await request(app.handle, '/api/scan/start', 'POST', { authorization: 'Basic invalid' })).status, 401);
+  assert.equal(app.calls(), 0);
+  assert.equal((await request(app.handle, '/api/scan/start', 'POST', { authorization: auth })).status, 200);
+  assert.equal(app.calls(), 1);
+});
+
+test('dashboard public data exposes published fields only and coalesces reads', async () => {
+  let storeCalls = 0, marketCalls = 0;
+  const handle = createDashboard({ directory: path.join(root, 'public'), getQuote: async () => ({price: 3100, ts: now/1000, secret: 1}),
+    listSince: async () => { storeCalls++; return [row, {...row, id:2, sent:false}, {...row, id:3, src:'ai'}]; },
+    getCandles: async (symbol, frame, count) => {
+      assert.deepEqual([symbol,frame,count],['XAUUSD','H1',200]);
+      marketCalls++; return [{ t:60, o:3100, h:3103, l:3099, c:3102, private:1 }];
+    } });
+  const responses = await Promise.all([request(handle, '/api/dashboard/signals'), request(handle, '/api/dashboard/signals')]);
+  assert.equal(storeCalls, 1);
+  const payload = JSON.parse(responses[0].body);
+  assert.deepEqual(payload.signals.map(x => x.id), [1]);
+  assert.equal(payload.stats.win, 1);
+  assert.equal(payload.stats.netR, 1.1);
+  for (const key of ['tp2','tracker_fill_provenance','secret']) assert.equal(Object.hasOwn(payload.signals[0], key), false);
+  assert.equal((await request(handle,'/api/dashboard/chart?tf=M1')).status, 400);
+  const chart = await request(handle,'/api/dashboard/chart?tf=H1&symbol=BTCUSDT&n=9999');
+  assert.equal(marketCalls,1);
+  assert.deepEqual(JSON.parse(chart.body).candles,[{ time:60,open:3100,high:3103,low:3099,close:3102 }]);
+  assert.deepEqual(JSON.parse((await request(handle,'/api/dashboard/quote')).body),{price:3100,at:now,sourceAt:now,stale:false});
+  assert.equal((await request(handle,'/api/dashboard/signals','POST')).status,405);
+  assert.equal((await request(handle,'/api/dashboard/signals?days=365')).status,400);
+});
+
+test('public provider errors are sanitized and recover on the next request', async () => {
+  let count = 0, time = now;
+  const handle = createDashboard({now: () => time, directory:path.join(root,'public'),listSince:async () => {
+    if (++count === 1) throw Error('private backend detail');
+    return [];
+  }});
+  const error = await request(handle,'/api/dashboard/signals');
+  assert.equal(error.status,503);
+  assert.doesNotMatch(error.body,/private/);
+  assert.equal((await request(handle,'/api/dashboard/signals')).status,503);
+  assert.equal(count,1);
+  time += 2000;
+  assert.equal((await request(handle,'/api/dashboard/signals')).status,200);
+});
+
+test('20 concurrent public price requests share one bridge chain across both aliases', async t => {
+  let calls = 0;
+  const app = server('', async url => {
+    assert.match(url, /127\.0\.0\.1:5001\/price$/);
+    calls++;
+    throw Error('simulated bridge outage');
+  });
+  const results = await Promise.all(Array.from({ length: 20 }, (_, i) =>
+    request(app.handle, i % 2 ? '/api/price' : '/api/dashboard/quote')));
+  assert.ok(results.every(x => x.status === 503 && JSON.parse(x.body).price === null));
+  assert.equal((await request(app.handle, '/api/price')).status, 503);
+  assert.equal(calls, 1);
+  t.diagnostic('20 concurrent + 1 backoff request: quote upstream=1');
+});
+
+test('20 concurrent chart requests share one MT5 bridge chain and avoid paid provider fallback', async t => {
+  let calls = 0;
+  const app = server('', async url => {
+    assert.match(url, /127\.0\.0\.1:5001\/candles\?tf=M15&n=200&tracker=1$/);
+    calls++;
+    throw Error('simulated bridge outage');
+  });
+  const results = await Promise.all(Array.from({ length: 20 }, () =>
+    request(app.handle, '/api/dashboard/chart?tf=M15')));
+  assert.ok(results.every(x => x.status === 503));
+  assert.equal((await request(app.handle, '/api/dashboard/chart?tf=M15')).status, 503);
+  assert.equal(calls, 1);
+  t.diagnostic('20 concurrent + 1 backoff request: chart upstream=1');
+});
+
+test('cold failures back off for 2, 4, 8, 16 and at most 30 seconds, then recover', async t => {
+  let time = now, calls = 0, healthy = false;
+  const handle = createDashboard({ now: () => time, async getQuote() {
+    calls++;
+    if (!healthy) throw Error('outage');
+    return { price: 3100, ts: time / 1000 };
+  } });
+  for (const [i, delay] of [2000,4000,8000,16000,30000,30000].entries()) {
+    assert.equal((await request(handle, '/api/price')).status, 503);
+    time += delay - 1;
+    assert.equal((await request(handle, '/api/dashboard/quote')).status, 503);
+    assert.equal(calls, i + 1);
+    time++;
+  }
+  healthy = true;
+  const response = await request(handle, '/api/dashboard/quote');
+  assert.equal(response.status, 200);
+  assert.equal(JSON.parse(response.body).stale, false);
+  assert.equal(calls, 7);
+  t.diagnostic('6 failed retry slots + recovery: upstream=7; intermediate requests=0');
+});
+
+test('last known quote and chart preserve source timestamps and report stale until recovery', async () => {
+  let time = now, healthy = true, prices = 0, charts = 0;
+  const candleOpen = Math.floor(time / 900000) * 900000;
+  const handle = createDashboard({ now: () => time,
+    async getQuote() {
+      prices++;
+      if (!healthy) throw Error('outage');
+      return { price: 3100, ts: time / 1000 };
+    },
+    async getCandles() {
+      charts++;
+      if (!healthy) throw Error('outage');
+      return [{ t: candleOpen / 1000, o: 3100, h: 3110, l: 3099, c: 3105 }];
+    }
+  });
+  const body = async route => JSON.parse((await request(handle, route)).body);
+  assert.equal((await body('/api/price')).stale, false);
+  const freshChart = await body('/api/dashboard/chart');
+  healthy = false;
+  time += 2499;
+  await body('/api/dashboard/quote');
+  assert.equal(prices, 1);
+  time++;
+  assert.deepEqual(await body('/api/dashboard/quote'), { price: 3100, at: null, sourceAt: now, stale: true });
+  await body('/api/price');
+  assert.equal(prices, 2);
+  time = now + 29999;
+  assert.equal((await body('/api/dashboard/chart')).stale, false);
+  time++;
+  const staleChart = await body('/api/dashboard/chart');
+  assert.deepEqual(staleChart.candles, freshChart.candles);
+  assert.equal(staleChart.sourceAt, candleOpen);
+  assert.equal(staleChart.cachedAt, freshChart.cachedAt);
+  assert.equal(staleChart.stale, true);
+  await body('/api/dashboard/chart');
+  assert.equal(charts, 2);
+  healthy = true;
+  time += 2000;
+  assert.equal((await body('/api/dashboard/chart')).stale, false);
+  assert.equal((await body('/api/price')).stale, false);
+  healthy = false;
+  time += 86400001;
+  assert.equal((await request(handle, '/api/price')).status, 503);
+  assert.equal((await request(handle, '/api/dashboard/chart')).status, 503);
+});
+
+test('rate limit uses socket peer and enforces global burst across peers', async () => {
+  let time = now, calls = 0;
+  const handle = createDashboard({ now: () => time, async getQuote() {
+    calls++;
+    return { price: 3100, ts: time / 1000 };
+  } });
+  for (let i = 0; i < 40; i++) assert.equal((await request(handle, '/api/price', 'GET',
+    { 'x-forwarded-for': '198.51.100.' + i })).status, 200);
+  assert.equal((await request(handle, '/api/dashboard/quote')).status, 429);
+  assert.equal(calls, 1);
+  for (let i = 0; i < 160; i++) {
+    assert.equal((await request(handle, '/api/price', 'GET', {}, '203.0.113.' + i)).status, 200);
+  }
+  assert.equal((await request(handle, '/api/price', 'GET', {}, '192.0.2.1')).status, 429);
+  time += 1000;
+  assert.equal((await request(handle, '/api/price')).status, 200);
+});
+
+test('upstream concurrency is capped at four distinct keys without queuing', async () => {
+  let release;
+  const blocked = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const handle = createDashboard({ async getCandles() {
+    calls++;
+    await blocked;
+    return [{ t: (now - 60000) / 1000, o: 3100, h: 3110, l: 3099, c: 3105 }];
+  }, getQuote: async () => assert.fail('fifth upstream request') });
+  const jobs = ['M5', 'M15', 'H1', 'H4'].map(tf => request(handle, '/api/dashboard/chart?tf=' + tf));
+  assert.equal((await request(handle, '/api/price')).status, 503);
+  assert.equal(calls, 4);
+  release();
+  assert.ok((await Promise.all(jobs)).every(x => x.status === 200));
+});
+
+test('healthy public chart uses timestamped MT5 Bid data and rejects another feed identity', async () => {
+  const ts = Math.floor(Date.now() / 900000) * 900000;
+  let correct = true;
+  const app = server('', async url => {
+    assert.match(url, /127\.0\.0\.1:5001\/candles\?tf=(M15|H1)&n=200&tracker=1$/);
+    return { ok: true, async json() {
+      return { source_symbol: correct ? 'XAUUSD' : 'OTHER', price_basis: 'bid',
+        candles: [{ t: ts, o: 3100, h: 3110, l: 3099, c: 3105 }] };
+    } };
+  });
+  const result = await request(app.handle, '/api/dashboard/chart?tf=M15');
+  assert.equal(result.status, 200);
+  assert.equal(JSON.parse(result.body).sourceAt, ts);
+  assert.equal(JSON.parse(result.body).candles[0].time, ts / 1000);
+  assert.equal(JSON.parse(result.body).stale, false);
+  correct = false;
+  assert.equal((await request(app.handle, '/api/dashboard/chart?tf=H1')).status, 503);
+});

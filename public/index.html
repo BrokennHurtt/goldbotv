@@ -151,11 +151,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
   .lh{font-size:9px}
   .lv button{font-size:9px;padding:3px 6px}
   .plain{font-size:12px;padding:10px}
-}</style></head>
-<body>
+}</style><link rel="stylesheet" href="/goldbot.css"></head>
+<body class="goldbot-legacy">
 <div class="app">
   <div class="tb">
-    <div class="logo"><i></i>PUJIX GOLD</div>
+    <a class="logo goldbot-home" href="/"><i></i>GOLDBOT</a>
     <div class="sym">XAUUSD</div>
     <div class="px" id="px">-</div>
     <div class="live">LIVE</div><div class="mktchip" id="mkt"></div>
@@ -179,7 +179,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
         <button class="cp" data-c="sl">COPY</button></div>
       <div class="lvi"><div class="lh">TP 1</div><div class="lvv" id="tp1" style="color:var(--grn)">-</div>
         <button class="cp" data-c="tp1">COPY</button></div>
-      <div class="lvi"><div class="lh">TP 2</div><div class="lvv" id="tp2" style="color:var(--grn)"></div><button class="cp" data-c="tp2">COPY</button></div>
   <div class="lfoot"><span>expires <b id="exp">-</b></span><span>R:R <b id="rr">-</b></span><span class="mobile-validity" hidden>Validity <b id="mobile-validity">-</b></span></div>
     </div>
 
@@ -216,7 +215,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     <div class="chart">
       <div class="warn" id="warn"></div>
       <div class="chead"><span class="s2" id="chsym">XAUUSD - M15</span>
-        <span style="margin-left:auto;color:var(--grn)">LIVE</span></div>
+        <span style="margin-left:auto;color:var(--grn)">LIVE</span><button type="button" id="analysis-fullscreen" aria-label="Enter chart fullscreen">⛶</button></div>
       <div id="chart"></div>
     </div>
   </div>
@@ -331,11 +330,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     lo=Number(lo); hi=Number(hi);
     var sl=Number(s.stop_loss!=null?s.stop_loss:s.sl);
     var tp1=(s.tp1!=null)?Number(s.tp1):null;
-    var tp2=(s.tp2!=null)?Number(s.tp2):null;
 
     if(isPend){
       lo=Number(p.entry_low); hi=Number(p.entry_high);
-      sl=Number(p.stop_loss); tp1=Number(p.tp1); tp2=Number(p.tp2);
+      sl=Number(p.stop_loss); tp1=Number(p.tp1);
       ve.textContent=(p.side==='BUY_LIMIT'?'BUY LIMIT':'SELL LIMIT');
       ve.className='v '+(p.side==='BUY_LIMIT'?'buy':'sell');
     }
@@ -345,7 +343,6 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
     $('sl').textContent=fmt(sl,dec);
     tp1=fixTp1(tp1,lo,hi,sl,s);
     $('tp1').textContent=fmt(tp1,dec);
-    if($('tp2')) $('tp2').textContent=fmt(tp2,dec);
 
     if(s.valid_until){ try{ $('exp').textContent=String(expTxt(s.valid_until)).replace(/^in\s+/i,''); }catch(e2){} }
     var _m=(lo+hi)/2, _k=Math.abs(_m-sl), _w=Math.abs(tp1-_m);
@@ -376,12 +373,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000000;color:var(--tx
       if(ok(p.entry_high)) lv.push({p:p.entry_high,c:'#e8b64c', t:''});
       if(ok(p.stop_loss))  lv.push({p:p.stop_loss, c:'#ef5f6d', t:'SL'});
       if(ok(p.tp1))        lv.push({p:p.tp1,       c:'#3ddc84', t:'TP1'});
-      if(ok(p.tp2))        lv.push({p:p.tp2,       c:'#3ddc84', t:'TP2'});
     } else if(v!=='WAIT'){
       if(ok(lo))  lv.push({p:lo, c:'#e8b64c', t:'ENTRY'});
       if(ok(sl))  lv.push({p:sl, c:'#ef5f6d', t:'SL'});
       if(ok(tp1)) lv.push({p:tp1,c:'#3ddc84', t:'TP1'});
-      if(ok(tp2)) lv.push({p:tp2,c:'#3ddc84', t:'TP2'});
     }
     drawLevels(lv);
 
@@ -547,6 +542,28 @@ setInterval(syncCp,1000); syncCp();
   /* boot - NO auto analyze */
   function resize(){ chart.applyOptions({width:$('chart').clientWidth,height:$('chart').clientHeight}); }
   window.addEventListener('resize',function(){ setTimeout(resize,150); });
+  var fullButton = $('analysis-fullscreen'), chartCard = $('chart').closest('.chart');
+  function updateFullscreen() {
+    var active = document.fullscreenElement === chartCard || chartCard.classList.contains('analysis-expanded');
+    fullButton.setAttribute('aria-pressed', active);
+    fullButton.setAttribute('aria-label', active ? 'Exit chart fullscreen' : 'Enter chart fullscreen');
+    requestAnimationFrame(resize);
+  }
+  fullButton.addEventListener('click', async function () {
+    if (document.fullscreenElement === chartCard) { await document.exitFullscreen(); return; }
+    if (chartCard.classList.contains('analysis-expanded')) chartCard.classList.remove('analysis-expanded');
+    else if (chartCard.requestFullscreen) {
+      try { await chartCard.requestFullscreen(); } catch (_) { chartCard.classList.add('analysis-expanded'); }
+    } else chartCard.classList.add('analysis-expanded');
+    updateFullscreen();
+  });
+  document.addEventListener('fullscreenchange', updateFullscreen);
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape' && chartCard.classList.contains('analysis-expanded')) {
+      chartCard.classList.remove('analysis-expanded');
+      updateFullscreen();
+    }
+  });
   if(window.ResizeObserver){ new ResizeObserver(function(){ resize(); }).observe($('chart')); }
 
   resize(); loadChart(); pollNews(); pollQuality(); pollPrice();
@@ -780,7 +797,7 @@ document.querySelectorAll('.bh').forEach(function(h){
 
 <script src="/keypaste.js"></script>
 <script>
-function plainBox(o){try{if(!o)return'';var S=(o.signal&&typeof o.signal==='object')?o.signal:o;var v=String(S.verdict||o.signal||o.verdict||'').toUpperCase();var m=(S.macro&&typeof S.macro==='object')?S.macro:{};var st=String(m.stance||'');var e=(S.entry&&typeof S.entry==='object')?S.entry:{};function g(n){var x=Number(n);return x?x.toFixed(2):'-';}var sl=g(S.stop_loss),t1=g(S.tp1),t2=g(S.tp2),lo=g(e.low),hi=g(e.high);var t;if(v.indexOf('BUY')>-1){t='<div class="plain p-buy"><b>WHY:</b> Direction UP'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then BUY. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else if(v.indexOf('SELL')>-1){t='<div class="plain p-sell"><b>WHY:</b> Direction DOWN'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then SELL. Stop '+sl+'. Targets '+t1+' / '+t2+'</div>';}else{t='<div class="plain p-wait"><b>WHY:</b> no clear direction<br><b>WHAT TO DO:</b> wait for a cleaner setup</div>';}var H=document.getElementById('pb');var made=false;if(!H){H=document.createElement('div');H.id='pb';made=true;}H.innerHTML=t;if(made){try{var R=document.querySelector('.rr'),C=R;while(C&&C.parentElement&&C.parentElement.tagName!=='BODY'&&C.parentElement.textContent.indexOf('MACRO BIAS')<0){C=C.parentElement;}(C||document.body).appendChild(H);}catch(z){document.body.appendChild(H);}}return t;}catch(x){return'';}}
+function plainBox(o){try{if(!o)return'';var S=(o.signal&&typeof o.signal==='object')?o.signal:o;var v=String(S.verdict||o.signal||o.verdict||'').toUpperCase();var m=(S.macro&&typeof S.macro==='object')?S.macro:{};var st=String(m.stance||'');var e=(S.entry&&typeof S.entry==='object')?S.entry:{};function g(n){var x=Number(n);return x?x.toFixed(2):'-';}var sl=g(S.stop_loss),t1=g(S.tp1),lo=g(e.low),hi=g(e.high);var t;if(v.indexOf('BUY')>-1){t='<div class="plain p-buy"><b>WHY:</b> Direction UP'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then BUY. Stop '+sl+'. Target '+t1+'</div>';}else if(v.indexOf('SELL')>-1){t='<div class="plain p-sell"><b>WHY:</b> Direction DOWN'+(st?' (H1 '+st+')':'')+'<br><b>WHAT TO DO:</b> wait for '+lo+' - '+hi+', then SELL. Stop '+sl+'. Target '+t1+'</div>';}else{t='<div class="plain p-wait"><b>WHY:</b> no clear direction<br><b>WHAT TO DO:</b> wait for a cleaner setup</div>';}var H=document.getElementById('pb');var made=false;if(!H){H=document.createElement('div');H.id='pb';made=true;}H.innerHTML=t;if(made){try{var R=document.querySelector('.rr'),C=R;while(C&&C.parentElement&&C.parentElement.tagName!=='BODY'&&C.parentElement.textContent.indexOf('MACRO BIAS')<0){C=C.parentElement;}(C||document.body).appendChild(H);}catch(z){document.body.appendChild(H);}}return t;}catch(x){return'';}}
 </script>
 <script src="/reason.js"></script>
 <style>
@@ -1112,8 +1129,7 @@ document.addEventListener('DOMContentLoaded', function () {
       var txt = 'XAUUSD' + '\n' +
         'Entry: ' + (v.eLow || '-') + ' - ' + (v.eHigh || '-') + '\n' +
         'SL: ' + (v.sl || '-') + '\n' +
-        'TP1: ' + (v.tp1 || '-') + '\n' +
-        'TP2: ' + (v.tp2 || '-');
+        'TP1: ' + (v.tp1 || '-');
       try { navigator.clipboard.writeText(txt); } catch(e){}
       b.textContent = 'COPIED';
       setTimeout(function(){ b.textContent = 'COPY PLAN'; }, 1200);
