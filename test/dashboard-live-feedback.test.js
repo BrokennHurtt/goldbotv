@@ -577,3 +577,77 @@ test('Mobile chart supports long-press crosshair, pan and pinch without creating
     await page.close();
   });
 });
+
+test('Chart preserves viewport across automatic candle refresh', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    for (const mobile of [false, true]) {
+      const { page, state } = await fixture(browser, origin, mobile);
+      await page.goto(origin + '/dashboard');
+      await page.locator('#chart-message').waitFor({ state: 'hidden' });
+      await page.locator('#zoom-in').click();
+      const read = () => page.evaluate(() => window.inspectChart());
+      await page.clock.runFor(500);
+      const before = await read();
+      state.chartAt = seed + 31000;
+      await page.clock.fastForward(31000);
+      await page.waitForFunction(time =>
+        window.inspectChart().bars.at(-1).time === time,
+        bucket(state.chartAt, 900));
+      await page.clock.runFor(500);
+      const after = await read();
+      console.log(JSON.stringify({mobile, before: before.range, after: after.range, firstBefore: before.bars[0].time, firstAfter: after.bars[0].time}));
+      assert.ok(Math.abs(after.range.from - before.range.from + 1) < 0.1);
+      assert.ok(Math.abs(after.range.to - before.range.to + 1) < 0.1);
+      await page.close();
+    }
+  });
+});
+test('Manual price scale and pan survive repeated refresh', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    const { page, state } = await fixture(browser, origin);
+    await page.goto(origin);
+    await page.locator('#chart-message').waitFor({ state: 'hidden' });
+    await page.clock.runFor(500);
+
+    const box = await page.locator('#candles').boundingBox();
+    const pane = await page.evaluate(() => window.inspectPointer(0, 0));
+    const initial = await page.evaluate(() => ({ range: window.inspectChart().range, top: window.inspectPointer(0,20).price }));
+    const x = box.x + pane.width / 2;
+    const y = box.y + pane.height / 2;
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 100, y, { steps: 10 });
+    await page.mouse.up();
+
+    await page.mouse.move(box.x + pane.width + 15, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + pane.width + 15, y + 60, { steps: 10 });
+    await page.mouse.up();
+    await page.clock.runFor(500);
+
+    const read = () => page.evaluate(() => ({
+      chart: window.inspectChart(),
+      top: window.inspectPointer(0, 20).price,
+      bottom: window.inspectPointer(0, 200).price
+    }));
+    const before = await read();
+
+    assert.ok(Math.abs(before.chart.range.from - initial.range.from) > 0.1, "Pan must change range");
+    assert.ok(Math.abs(before.top - initial.top) > 0.05, "Manual scale must change price");
+    for (let i = 1; i <= 3; i++) {
+      const refresh = page.waitForResponse(r => r.url().includes("/api/dashboard/chart") && r.ok());
+      state.chartAt = seed + i * 31000;
+      await page.clock.fastForward(31000);
+      await refresh;
+      await page.clock.runFor(500);
+      const after = await read();
+      const shift = (before.chart.bars[0].time - after.chart.bars[0].time) / 900;
+      assert.ok(Math.abs(after.chart.range.from - before.chart.range.from - shift) < 0.1);
+      assert.ok(Math.abs(after.chart.range.to - before.chart.range.to - shift) < 0.1);
+      assert.ok(Math.abs(after.top - before.top) < 0.05);
+      assert.ok(Math.abs(after.bottom - before.bottom) < 0.05);
+    }
+    await page.close();
+  });
+});

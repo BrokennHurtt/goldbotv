@@ -298,7 +298,7 @@
       const logical = scale.getVisibleLogicalRange();
       const previous = series.data();
       const visible = scale.getVisibleRange();
-      const atRight = logical && logical.to >= previous.length - 2;
+      const anchor = previous.findIndex(bar => data.candles.some(next => next.time === bar.time));
       const last = data.candles.at(-1);
       const prior = previous.at(-1);
       if (!reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
@@ -310,13 +310,15 @@
       if (reset || !logical || currentChartTf !== chosen) {
         const last = data.candles.length - 1;
         scale.setVisibleLogicalRange({ from: Math.max(0, last - ($('candles').clientWidth < 500 ? 38 : 75)), to: last + 3 });
-      } else if (atRight) {
-        const last = data.candles.length - 1, span = logical.to - logical.from;
-        scale.setVisibleLogicalRange({ from: last + 3 - span, to: last + 3 });
-      } else if (visible && previous[0]?.time !== data.candles[0].time) {
+      } else if (anchor >= 0) {
+        const nextIndex = data.candles.findIndex(bar => bar.time === previous[anchor].time);
+        const shift = nextIndex - anchor;
+        scale.setVisibleLogicalRange({
+          from: logical.from + shift,
+          to: logical.to + shift
+        });
+      } else if (visible) {
         scale.setVisibleRange(visible);
-      } else {
-        scale.setVisibleLogicalRange(logical);
       }
       currentChartTf = chosen;
       updateChartBid();
