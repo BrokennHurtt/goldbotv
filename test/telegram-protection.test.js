@@ -139,3 +139,54 @@ test('Telegram rate limit preserves retry delay', async () => {
   assert.equal(r.retries[0][3], 90);
   assert.equal(r.completed.length, 0);
 });
+
+test('lost Supabase acknowledgement reconciles the exact Telegram message', async () => {
+  const calls = [];
+  const store = load('store', {
+    process: { env: { SUPABASE_URL: 'https://example.invalid', SUPABASE_KEY: 'fixture' } },
+    fetch: async (url, options) => {
+      calls.push([url, options.method, options.body]);
+      if (calls.length === 1) throw new TypeError('Response lost after commit');
+      return { ok: true, text: async () => options.method === 'POST' ? 'false' :
+        JSON.stringify([{ id: 18, status: 'sent', telegram_message_id: 42 }]) };
+    }
+  });
+  assert.equal(await store.completeTelegramOutbox(18, 'fixture-lease', 42), true);
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[0], calls[1]);
+  assert.equal(calls[2][1], 'GET');
+  assert.match(calls[2][0], /telegram_outbox\?select=id,status,telegram_message_id&id=eq\.18&limit=1$/);
+});
+
+test('completion cannot adopt a different message or a pending row', async () => {
+  for (const row of [{ id: 18, status: 'sent', telegram_message_id: 43 },
+    { id: 18, status: 'sending', telegram_message_id: 42 }]) {
+    let calls = 0;
+    const store = load('store', {
+      process: { env: { SUPABASE_URL: 'https://example.invalid', SUPABASE_KEY: 'fixture' } },
+      fetch: async (_, options) => {
+        calls++;
+        return { ok: true, text: async () => options.method === 'POST' ? 'false' : JSON.stringify([row]) };
+      }
+    });
+    await assert.rejects(store.completeTelegramOutbox(18,'fixture-lease',42), /confirmation rejected/);
+    assert.equal(calls,2);
+  }
+});
+
+test('acknowledgement retry retains its original lease; permission errors are not retried', async () => {
+  for (const status of [503, 403]) {
+    let calls = 0;
+    const store = load('store', {
+      process: { env: { SUPABASE_URL: 'https://example.invalid', SUPABASE_KEY: 'fixture' } },
+      fetch: async (_, options) => {
+        assert.equal(options.method,'POST');
+        assert.deepEqual(JSON.parse(options.body), {p_id:18,p_token:'fixture-lease',p_message_id:42});
+        return ++calls === 1 ? { ok:false,status } : {ok:true,text:async()=> 'true'};
+      }
+    });
+    if (status === 503) assert.equal(await store.completeTelegramOutbox(18,'fixture-lease',42),true);
+    else await assert.rejects(store.completeTelegramOutbox(18,'fixture-lease',42),/403/);
+    assert.equal(calls,status===503?2:1);
+  }
+});
