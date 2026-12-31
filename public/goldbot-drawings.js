@@ -459,7 +459,7 @@ window.initGoldbotDrawings = function(chart, series) {
       crosshair.hidden = true;
       return;
     }
-    crossPrice.textContent = price.toFixed(2);
+    crossPrice.textContent = series.priceFormatter().format(price);
     crossTime.textContent = dateFormat.format(time*1000) + ' UTC';
     crosshair.hidden = false;
     crossVertical.style.cssText = 'left:'+x+'px;height:'+h+'px';

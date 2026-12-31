@@ -17,6 +17,8 @@
   const isHistory = route === '/history' || params.get('tab') === 'history';
   const formatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const format = value => Number.isFinite(value) ? formatter.format(value) : '—';
+  const obFormatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
+  const formatOb = value => Number.isFinite(value) ? obFormatter.format(value) : '—';
   const stamp = value => Number.isFinite(value)
     ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(value) + ' UTC' : '—';
   const element = (tag, text, cls) => {
@@ -116,10 +118,11 @@
     const derived = [row.entryLow, row.entryHigh, row.sl, row.tp1].every(Number.isFinite) && risk > 0
       ? Math.abs(row.tp1 - (row.entryLow + row.entryHigh) / 2) / risk : null;
     const rr = Number.isFinite(row.rr) ? row.rr : derived;
+    const price = row.strategy === 'OB-CHoCH-MSS' ? formatOb : format;
     const priceRange = [row.entryLow, row.entryHigh].every(Number.isFinite)
-      ? format(row.entryLow) + (row.entryLow === row.entryHigh ? '' : ' – ' + format(row.entryHigh)) : '—';
+      ? price(row.entryLow) + (row.entryLow === row.entryHigh ? '' : ' – ' + price(row.entryHigh)) : '—';
     for (const [name, value, cls] of [
-      ['Entry', priceRange, 'entry'], ['SL', format(row.sl), 'stop'], ['TP1', format(row.tp1), 'target'],
+      ['Entry', priceRange, 'entry'], ['SL', price(row.sl), 'stop'], ['TP1', price(row.tp1), 'target'],
       ['R:R', Number.isFinite(rr) ? '1:' + rr.toFixed(2) : '—', ''], ['Expiry', stamp(row.expiresAt), '']
     ]) {
       const group = element('div', undefined, cls);
@@ -131,7 +134,7 @@
     const meta = element('p', undefined, 'signal-meta');
     meta.append(element('span', Number.isFinite(row.id) ? '#' + row.id : 'Signal'),
       element('span', row.timeframe || 'XAUUSD'), element('span', (Number.isFinite(row.closedAt) ? 'Closed ' : 'Issued ') + stamp(row.closedAt ?? row.at)));
-    if (row.setup) meta.append(element('span', row.setup));
+    if (row.strategy || row.setup) meta.append(element('span', row.strategy || row.setup));
     if (Number.isFinite(row.resultR)) meta.append(element('span', row.resultR.toFixed(2) + 'R'));
     article.append(head, fields, meta);
     if (showChart && Number.isFinite(row.id)) {
@@ -239,11 +242,12 @@
   }
 
   function separateOverlayLines() {
-    const bidPrice = bidLine && format(bidLine.options().price);
+    const display = selected?.strategy === 'OB-CHoCH-MSS' ? formatOb : format;
+    const bidPrice = bidLine && display(bidLine.options().price);
     const coincident = [];
     for (const line of lines) {
       const options = line.options();
-      const overlaps = Boolean(bidPrice && format(options.price) === bidPrice);
+      const overlaps = Boolean(bidPrice && display(options.price) === bidPrice);
       if (overlaps) coincident.push(options.title);
       if (options.axisLabelVisible === overlaps) {
         line.applyOptions({ axisLabelVisible: !overlaps, lineVisible: !overlaps });
@@ -255,8 +259,30 @@
     }
   }
 
+  function structureMarkers() {
+    const ob = selected?.ob;
+    const markers = [];
+    if (ob) {
+      const span = frameSeconds[tf];
+      const times = new Set(series.data().map(bar => bar.time));
+      for (const [at, level, label, color] of [
+        [ob.chochAt, ob.chochLevel, 'CHoCH', '#93a6ff'], [ob.mssAt, ob.mssLevel, 'MSS', '#e5c46b']
+      ]) {
+        const time = Math.floor((at / 1000 - 1) / span) * span;
+        if (times.has(time)) markers.push({ time, position: 'aboveBar', color, shape: 'circle',
+          text: label + ' ' + formatOb(level) });
+      }
+    }
+    series.setMarkers(markers);
+  }
+
   function overlays() {
     if (!series) return;
+    const precision = selected?.strategy === 'OB-CHoCH-MSS' ? 4 : 2;
+    if (series.options().priceFormat.precision !== precision) {
+      series.applyOptions({ priceFormat: { type: 'price', precision, minMove: 10 ** -precision } });
+    }
+    structureMarkers();
     lines.forEach(line => series.removePriceLine(line));
     lines = [];
     restoreSignals.hidden = !analysisLevels && !showRequestedSignal;
@@ -265,9 +291,21 @@
       : showRequestedSignal && requestedSignalMissing ? 'Selected signal unavailable in published history.'
         : 'No active scanner signal.';
     if (!selected) return;
+    if (selected.ob) {
+      const ob = selected.ob;
+      overlayNote.textContent += ' · OB ' + formatOb(ob.low) + '–' + formatOb(ob.high) +
+        ' · CHoCH ' + formatOb(ob.chochLevel) + ' · MSS ' + formatOb(ob.mssLevel);
+    }
     const entry = selected.entryLow === selected.entryHigh
       ? [['Entry', selected.entryLow, '#f0bd62']]
       : [['Entry high', selected.entryHigh, '#f0bd62'], ['Entry low', selected.entryLow, '#f0bd62']];
+    if (selected.ob) {
+      for (const [name, price] of [['OB low', selected.ob.low], ['OB high', selected.ob.high]]) {
+        const same = entry.find(level => level[1] === price);
+        if (same) same[0] += ' / ' + name;
+        else entry.push([name, price, '#93a6ff']);
+      }
+    }
     for (const [title, price, color] of [...entry, ['SL', selected.sl, bearish], ['TP1', selected.tp1, '#57d9aa']]) {
       if (Number.isFinite(price) && price > 0) {
         lines.push(series.createPriceLine({ price, title, color, lineWidth: 1, lineStyle: 2, axisLabelVisible: true }));
@@ -306,6 +344,7 @@
         last.low = Math.min(last.low, prior.low);
       }
       series.setData(data.candles);
+      structureMarkers();
       candleSnapshot = { tf: chosen, cachedAt: data.cachedAt ?? 0, stale: data.stale || data.preview };
       if (reset || !logical || currentChartTf !== chosen) {
         const last = data.candles.length - 1;
@@ -432,6 +471,9 @@
           row.append(element('span', key.toUpperCase()), progress, element('span', String(count)));
           return row;
         }));
+        $('strategy-outcomes').replaceChildren(...Object.entries(data.byStrategy || {}).map(([name, stats]) =>
+          element('p', name + ' · ' + stats.win + ' W / ' + stats.loss + ' L · ' +
+            stats.expired + ' expired · ' + (stats.scored ? stats.netR.toFixed(2) + 'R' : '—'), 'data-note')));
         $('stats-note').textContent = 'Win rate uses resolved WIN and LOSS signals. ' + note;
       }
     } catch {

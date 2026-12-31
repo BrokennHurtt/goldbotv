@@ -41,7 +41,33 @@
   });
 
   function result(target, payload, updateChart) {
-    const s = payload.signal ?? payload;
+    let s = payload.signal ?? payload;
+    if (Object.hasOwn(s, 'trade_plan')) {
+      const plan = s.trade_plan;
+      const active = plan && !payload.historical && Number.isFinite(payload.at) && Date.now() < payload.at + plan.valid_minutes * 60000 &&
+        ['BUY','SELL'].includes(plan.side) && (s.verdict === plan.side || (s.verdict === 'WAIT' && plan.order_type === 'LIMIT'));
+      const mid = active ? (plan.entry_low + plan.entry_high) / 2 : 0;
+
+      s = {
+        ...s,
+        verdict: active ? s.verdict : 'WAIT',
+        pending: active && plan.order_type === 'LIMIT' ? {
+          ...plan,
+          side: plan.side + '_LIMIT'
+        } : null,
+        entry: active ? {
+          low: plan.entry_low,
+          high: plan.entry_high
+        } : {},
+        stop_loss: active ? plan.stop_loss : null,
+        tp1: active ? plan.tp1 : null,
+        rr_tp1: active ? Math.abs(plan.tp1-mid) /
+          Math.abs(mid-plan.stop_loss) : null,
+        valid_until: active ?
+          payload.at + plan.valid_minutes * 60000 : null,
+        macro: {text:s.market_regime}
+      };
+    }
     const p = s.pending;
     const entry = p ? { low: p.entry_low, high: p.entry_high } : s.entry ?? {};
     const entryLow = numeric(entry.low), entryHigh = numeric(entry.high);
@@ -75,6 +101,17 @@
       const line = make('p');
       line.append(make('b', label + ' '), document.createTextNode(value));
       summary.append(line);
+    }
+    if (Array.isArray(s.evidence) && s.evidence.length) {
+      summary.append(make('h4', 'AI Evidence'));
+      for (const e of s.evidence) {
+        const line = make('p');
+        line.append(
+          make('b', e.tf + ' - ' + e.concept + ': '),
+          document.createTextNode(e.description + ' (' + e.timestamp + ')')
+        );
+        summary.append(line);
+      }
     }
     card.append(head, rows, summary);
     target.replaceChildren(card);

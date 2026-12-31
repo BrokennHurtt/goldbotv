@@ -83,3 +83,73 @@ test('an already handled entry returns false and malformed RPC acknowledgement f
   reply = '[]';
   await assert.rejects(store.enqueueEntryAlert(42, 1797494400000, 'ENTRY HIT'), /not confirmed/);
 });
+
+test('the four scanner strategies share persisted ID, prices, TP1, R:R and expiry across Telegram stages', async () => {
+  const levels = [['bull FVG','FVG-06'],['MSS research','MSS + FVG'],
+    ['OB-CHoCH-MSS','OB-CHoCH-MSS'],['BPR research','BPR']];
+  const at = Date.parse('2026-12-16T18:39:00Z');
+  const clock = class extends Date { static now() { return at; } };
+  const resolveLibrary = require('node:module').createRequire(path.join(__dirname,'../lib/scanner.js'));
+  const { createDashboard } = require('../lib/dashboard-ui');
+  for (const [i,[levelName,strategy]] of levels.entries()) {
+    const id = 100+i;
+    const requests = [];
+    const db = loadLocal('store', {
+      process:{env:{SUPABASE_URL:'https://example.invalid',SUPABASE_KEY:'fixture'}},
+      AbortController,setTimeout,clearTimeout,
+      async fetch(url, opts) {
+        const data=JSON.parse(opts.body);
+        requests.push({url,data});
+        return {ok:true,text:async()=>url.endsWith('enqueue_signal_notification')?String(id):'true'};
+      }
+    });
+    const scanner=loadLocal('scanner',{
+      Date:clock,process:{env:{FVG06_V3_ENABLED:'1'}},
+      require:name=>name==='./store'?db:resolveLibrary(name)
+    },'module.exports.storeRow = storeRow; module.exports.buildMsg = buildMsg;');
+    const tracker=loadLocal('tracker',{
+      Date:clock,require:name=>name==='./store'?db:{}
+    },'module.exports.persistTrackedPatch = persistTrackedPatch;');
+    const signal={verdict:'BUY',entry:{low:3511.013,high:3511.013,type:'limit'},
+      stop_loss:3501.013,tp1:3523.013,valid_minutes:120,levelName,
+      ...(strategy==='OB-CHoCH-MSS'?{obSetup:{}}:{})};
+    const out={signal,symbol:'XAUUSD',tf:'M15',strategy:'FVG-06 V3',decimals:3};
+    assert.equal(await scanner.storeRow(out,signal,'pending',[],null,scanner.buildMsg(out,signal,'LIMIT')),id);
+    const issued=requests[0].data;
+    assert.match(issued.p_message,new RegExp('Strategy: '+strategy.replace('+','\\+')));
+    assert.match(issued.p_message,/Signal ID: __GOLDBOT_SIGNAL_ID__/);
+    assert.match(issued.p_message,/Valid Until \/ Entry Deadline/);
+    assert.match(issued.p_message,/R:R: 1:1\.20/);
+    assert.doesNotMatch(issued.p_message,/TP2/);
+    const row={...issued.p_row,id,sent:true};
+    assert.deepEqual([row.entry_low,row.sl,row.tp1],[signal.entry.low,signal.stop_loss,signal.tp1]);
+    if(strategy==='OB-CHoCH-MSS')assert.equal(row.has_ob,true);
+
+    const dashboard=createDashboard({ now:()=>at,listSince:async()=>[row] });
+    let json;
+    await dashboard({method:'GET',socket:{remoteAddress:'test'}},
+      {writeHead(){},end(body){json=JSON.parse(body)}},new URL('http://localhost/api/dashboard/signals'));
+    assert.equal(json.signals[0].id,id);
+    assert.equal(json.signals[0].strategy,strategy);
+    assert.deepEqual([json.signals[0].entryLow,json.signals[0].sl,json.signals[0].tp1],
+      [row.entry_low,row.sl,row.tp1]);
+    assert.equal(json.signals[0].expiresAt,at+7200000);
+
+    const provenance={provider:'fixture',source_symbol:'XAUUSD',price_basis:'bid',verified_through:at+60000};
+    await tracker.persistTrackedPatch(row,{status:'open',filled_at:at},provenance);
+    for(const status of ['win','loss','expired']) {
+      await tracker.persistTrackedPatch({...row,status:'open',filled_at:at},
+        {status,closed_at:at+60000,result_r:status==='win'?1.2:status==='loss'?-1:null});
+    }
+    assert.equal(requests.length,5,'one enqueue RPC per lifecycle event');
+    for(const request of requests.slice(1)) {
+      assert.equal(request.data.p_id,id);
+      assert.match(request.data.p_message,new RegExp('Signal #'+id));
+      assert.match(request.data.p_message,new RegExp('Strategy: '+strategy.replace('+','\\+')));
+      for(const value of [row.entry_low,row.sl,row.tp1]) assert.ok(request.data.p_message.includes(String(value)));
+      assert.match(request.data.p_message,/R:R: 1:1\.20/);
+      assert.match(request.data.p_message,/Entry deadline/);
+      assert.doesNotMatch(request.data.p_message,/TP2/);
+    }
+  }
+});

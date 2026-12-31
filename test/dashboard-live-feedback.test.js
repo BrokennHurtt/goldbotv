@@ -42,7 +42,7 @@ async function withBrowser(check, market = {}) {
         };
         series.removePriceLine = line => { lines.delete(line); remove(line); };
         window.inspectChart = () => ({
-          bars: series.data(), range: chart.timeScale().getVisibleLogicalRange(),
+          bars: series.data(), markers: series.markers(), range: chart.timeScale().getVisibleLogicalRange(),
           lines: [...lines].map(line => line.options()), lastValue: series.options().lastValueVisible,
           nativeLine: series.options().priceLineVisible, colors: series.options(),
           candleY: series.priceToCoordinate(series.data().at(-1)?.close),
@@ -96,6 +96,7 @@ async function fixture(browser, origin, mobile = false) {
         time: bucket(state.chartAt, span) - (59 - i) * span, open: 3530, high: 3534, low: 3528, close: 3531
       })) });
     }
+    if (url.pathname === '/api/dashboard/signals' && state.useStoredSignals) return route.continue();
     if (url.pathname === '/api/dashboard/signals') return reply({
       signals: state.signals ?? [{ id: 1, status: 'pending', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540 }],
       stats: { win: 1, loss: 1, scored: 2, netR: 0.2 }
@@ -576,4 +577,57 @@ test('Mobile chart supports long-press crosshair, pan and pinch without creating
     assert.equal(await page.evaluate(() => localStorage.getItem('goldbot-drawings-XAUUSD-v1')), null);
     await page.close();
   });
+});
+
+test('The four stored strategies retain history labels, per-strategy scores and Original C chart evidence', browserTest, async () => {
+  const mssAt = bucket(seed,900)*1000;
+  const levels = [['bull FVG','FVG-06'],['MSS research','MSS + FVG'],
+    ['OB-CHoCH-MSS','OB-CHoCH-MSS'],['BPR research','BPR']];
+  const rows = levels.map(([name], i) => ({
+    id: 10+i, at: mssAt, valid_minutes:120, src:'scan', sent:true, symbol:'XAUUSD', tf:'M15',
+    status:i===2?'loss':'win', verdict:i===2?'SELL':'BUY', entry_low:3532.013, entry_high:3532.013,
+    sl:i===2?3537.013:3527.013,tp1:i===2?3526.013:3538.013,
+    result_r:i===2?-1:1.2, level_name:(i===2?'OB-CHoCH-MSS':'GOLDBOT V3')+' | '+name,
+    ...(i===2?{ signal_evidence:{ setup_evidence:{
+      kind:'OB-CHoCH-MSS',low:3532.013,high:3536.913,
+      structure:{choch_at:mssAt-4*900000,choch_level:3531.2,mss_at:mssAt,mss_level:3529.2},
+      private_fixture:'must not be published'
+    } } }:{})
+  }));
+  await withBrowser(async(browser,origin)=>{
+    for(const mobile of [false,true]){
+      const {page,state}=await fixture(browser,origin,mobile);
+      state.useStoredSignals=true;
+      await page.goto(origin+'/history');
+      for(const [i,[,name]] of levels.entries()){
+        const card=page.locator('.signal-card').filter({hasText:'#'+String(10+i)});
+        await card.getByText(name,{exact:true}).waitFor();
+        assert.match(await card.innerText(),/TP1/);
+        assert.doesNotMatch(await card.innerText(),/TP2|private_fixture/);
+      }
+      const obCard=page.locator('.signal-card').filter({hasText:'#12'});
+      assert.match(await obCard.innerText(),/3,532\.013/);
+      assert.match(await obCard.innerText(),/3,537\.013/);
+      assert.match(await obCard.innerText(),/3,526\.013/);
+      assert.match(await obCard.innerText(),/1:1\.20/);
+      assert.match(await obCard.innerText(),/Expiry/);
+      await obCard.getByRole('link',{name:/View on chart/}).click();
+      await page.getByText(/Signal #12 · LOSS · OB/).waitFor();
+      const plot=await page.evaluate(()=>window.inspectChart());
+      assert.deepEqual(plot.markers.map(marker=>marker.text),['CHoCH 3,531.20','MSS 3,529.20']);
+      assert.equal(plot.lines.find(line=>line.title==='Entry / OB low').price,rows[2].signal_evidence.setup_evidence.low);
+      assert.equal(plot.lines.find(line=>line.title==='OB high').price,rows[2].signal_evidence.setup_evidence.high);
+      for(const [title,price] of [['Entry / OB low',rows[2].entry_low],['SL',rows[2].sl],['TP1',rows[2].tp1]]){
+        assert.equal(plot.lines.find(line=>line.title===title).price,price);
+      }
+      await page.goto(origin+'/statistics');
+      for(const [,name] of levels)await page.locator('#strategy-outcomes').getByText(name+' ·',{exact:false}).waitFor();
+      assert.match(await page.locator('#strategy-outcomes').innerText(),/OB-CHoCH-MSS · 0 W \/ 1 L/);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+      const response=await page.request.get(origin+'/api/dashboard/signals');
+      assert.ok(response.ok());
+      assert.doesNotMatch(await response.text(),/private_fixture|signal_evidence/);
+      await page.close();
+    }
+  },{now:()=>seed,listSince:async()=>rows});
 });
