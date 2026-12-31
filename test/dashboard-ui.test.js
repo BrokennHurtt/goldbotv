@@ -24,6 +24,10 @@ function server(password, fetch) {
     fs: { ...fs, existsSync: file => !file.endsWith('.env') && fs.existsSync(file) },
     http: { createServer: fn => { handle = fn; return { listen() {} }; } },
     './lib/dashboard-ui': require('../lib/dashboard-ui'),
+    './lib/analyze': {
+      checkWebsiteMarket: async () => {},
+      analyze: async () => ({ verdict: 'WAIT', rationale: 'Mocked market analysis' })
+    },
     './lib/scanner-api': { boot() {}, handle: (_, res, route, _url, send) => {
       calls++; return send(res, 200, { action: route });
     } },
@@ -371,5 +375,88 @@ test('Dashboard aliases run the same authenticated AI browser workflow', {
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => app.close(resolve));
+  }
+});
+
+test('analysis session cookies are scoped, same-origin, revocable and fail closed', async () => {
+  const app = server('fixture-password');
+  const browser = { 'sec-fetch-site': 'same-origin', 'x-goldbot-analysis': '1' };
+  const visit = await request(app.handle, '/api/analyze', 'GET', { ...browser, authorization: auth });
+  assert.equal(visit.status, 400); // Authenticated, but no analysis receipt was supplied.
+  const setCookie = visit.headers['Set-Cookie'];
+  assert.match(setCookie, /^__Host-goldbot-analysis=[\w-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=28800$/);
+  const cookie = setCookie.split(';')[0];
+  const loggedIn = { ...browser, cookie };
+  const status = await request(app.handle, '/api/analysis-session', 'GET', loggedIn);
+  assert.deepEqual(JSON.parse(status.body), { active: true });
+  assert.equal((await request(app.handle, '/api/analyze', 'GET', loggedIn)).status, 400);
+  assert.equal((await request(app.handle, '/api/scan/status', 'GET', loggedIn)).status, 401);
+  assert.equal((await request(app.handle, '/api/dbg', 'GET', loggedIn)).status, 401);
+  assert.equal((await request(app.handle, '/api/analyze', 'GET', { cookie })).status, 401);
+  assert.equal((await request(app.handle, '/api/analyze', 'GET', { ...loggedIn, 'sec-fetch-site': 'same-site' })).status, 401);
+  assert.equal((await request(app.handle, '/api/analysis-session', 'DELETE', { cookie })).status, 403);
+  assert.equal((await request(server('').handle, '/api/analyze', 'GET', loggedIn)).status, 401);
+  const out = await request(app.handle, '/api/analysis-session', 'DELETE', loggedIn);
+  assert.equal(out.status, 200);
+  assert.match(out.headers['Set-Cookie'], /Max-Age=0$/);
+  assert.equal((await request(app.handle, '/api/analyze', 'GET', loggedIn)).status, 401);
+});
+
+test('analysis session expiry and process restart invalidate old tokens', () => {
+  const { createAnalysisSessions } = require('../lib/analysis-session');
+  let now = 1;
+  const sessions = createAnalysisSessions({ now: () => now });
+  const headers = { 'sec-fetch-site': 'same-origin', 'x-goldbot-analysis': '1' };
+  const out = {};
+  sessions.issue({ headers }, { setHeader: (key, value) => { out[key] = value; } });
+  headers.cookie = out['Set-Cookie'].split(';')[0];
+  assert.equal(sessions.active({ headers }, true), true);
+  assert.equal(createAnalysisSessions().active({ headers }, true), false);
+  assert.equal(sessions.active({ headers }, false), false);
+  now += 8 * 60 * 60 * 1000;
+  assert.equal(sessions.active({ headers }, true), false);
+});
+
+test('Chrome repeats analysis across navigation and prompts after logout', {
+  skip: !process.env.GOLDBOT_PLAYWRIGHT || !process.env.GOLDBOT_BROWSER, timeout: 30000
+}, async () => {
+  const http = require('node:http');
+  const { chromium } = require(process.env.GOLDBOT_PLAYWRIGHT);
+  const app = server('fixture-password', async () => { assert.fail('External fetch during authentication test'); });
+  const local = http.createServer(app.handle);
+  await new Promise(resolve => local.listen(0, '127.0.0.1', resolve));
+  let browser;
+  try {
+    browser = await chromium.launch({ executablePath: process.env.GOLDBOT_BROWSER, headless: true });
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const origin = 'http://127.0.0.1:' + local.address().port;
+    await page.route('**/api/dashboard/*', route => route.fulfill({ json: {} }));
+    await page.goto(origin + '/');
+    await page.locator('#market-run').click();
+    await page.locator('#analysis-user').fill('admin');
+    await page.locator('#analysis-password').fill('fixture-password');
+    const first = page.waitForResponse(r => r.url().endsWith('/api/analyze'));
+    await page.locator('#analysis-auth button[type=submit]').click();
+    assert.equal((await first).status(), 200);
+    await page.waitForFunction(() => document.getElementById('market-message').dataset.state === 'success');
+    assert.equal(await page.evaluate(() => document.cookie.includes('goldbot-analysis')), false);
+    const cookie = (await page.context().cookies()).find(c => c.name === '__Host-goldbot-analysis');
+    assert.ok(cookie?.httpOnly && cookie?.secure);
+    assert.equal(cookie.sameSite, 'Strict');
+    await page.goto(origin + '/dashboard');
+    const repeat = page.waitForResponse(r => r.url().endsWith('/api/analyze'));
+    await page.locator('#market-run').click();
+    const repeated = await repeat;
+    assert.equal(repeated.status(), 200);
+    assert.equal((await repeated.request().allHeaders()).authorization, undefined);
+    await page.waitForFunction(() => document.getElementById('market-message').dataset.state === 'success');
+    await page.locator('#analysis-sign-out').click();
+    await page.waitForFunction(() => document.getElementById('analysis-session-message').textContent === 'Signed out of analysis.');
+    await page.locator('#market-run').click();
+    await page.locator('#analysis-auth[open]').waitFor();
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => local.close(resolve));
   }
 });

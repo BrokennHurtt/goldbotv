@@ -14,6 +14,45 @@
   const numeric = value => value == null || value === '' ? null : Number(value);
   const format = value => Number.isFinite(value) && value > 0 ? money.format(value) : '—';
   let authorization = null;
+  let sessionActive = false;
+  let sessionCheck;
+  const sessionRoute = '/api/analysis-session';
+  const sessionHeaders = { 'X-Goldbot-Analysis': '1' };
+  const signOut = $('analysis-sign-out');
+  function setSession(active) {
+    sessionActive = active;
+    signOut.hidden = !active;
+    if (active) {
+      authorization = null;
+      sessionStorage.setItem('goldbot-analysis-session-hint', '1');
+    } else {
+      sessionStorage.removeItem('goldbot-analysis-session-hint');
+    }
+  }
+  function checkSession() {
+    sessionCheck ??= fetch(sessionRoute, { headers: sessionHeaders, cache: 'no-store', signal: AbortSignal.timeout(4000) })
+      .then(async response => {
+        if (response.ok) setSession((await response.json()).active === true);
+      }).catch(() => {}).finally(() => { sessionCheck = null; });
+    return sessionCheck;
+  }
+  signOut.addEventListener('click', async () => {
+    if (busy) return;
+    busy = true;
+    const message = $('analysis-session-message');
+    try {
+      const response = await fetch(sessionRoute, { method: 'DELETE', headers: sessionHeaders, signal: AbortSignal.timeout(4000) });
+      if (!response.ok) throw new Error('Sign-out failed');
+      authorization = null;
+      setSession(false);
+      message.textContent = 'Signed out of analysis.';
+    } catch {
+      message.textContent = 'Could not sign out. Try again.';
+    } finally {
+      busy = false;
+    }
+  });
+  if (sessionStorage.getItem('goldbot-analysis-session-hint') === '1') checkSession();
   let pendingAction = null;
   let image = null;
   let imageRead = 0;
@@ -135,7 +174,12 @@
     const name = action === 'image' ? 'image' : 'market';
     const message = $(name + '-message');
     if (action === 'image' && !image) { message.textContent = 'Choose or paste a chart image first.'; return; }
-    if (!authorization) { showAuth(action); return; }
+    if (!authorization && !sessionActive) {
+      busy = true;
+      await checkSession();
+      busy = false;
+      if (!sessionActive) { showAuth(action); return; }
+    }
     busy = true;
     const controls = Object.values(actions);
     controls.forEach(control => { control.disabled = true; });
@@ -146,8 +190,9 @@
       message.dataset.state = state;
     }
     try {
-      const options = { headers: { Authorization: authorization, Accept: 'application/json' },
+      const options = { headers: { ...sessionHeaders, Accept: 'application/json' },
         cache: 'no-store', signal: controller.signal };
+      if (authorization) options.headers.Authorization = authorization;
       let url = '/api/analyze';
       if (action === 'free') {
         url = '/api/free?symbol=XAUUSD&tf=M15';
@@ -170,9 +215,11 @@
       finishLoading = loading(name, action);
       deadline = setTimeout(() => controller.abort(), requestTimeout);
       const response = await fetch(url, options);
+      if (response.headers.get('X-Goldbot-Session') === 'active') setSession(true);
       if (response.status === 401 || response.status === 403) {
         if (requestId && !existing) sessionStorage.removeItem(receiptKey);
         authorization = null;
+        setSession(false);
         status('Website credentials were not accepted.', 'error');
         return;
       }

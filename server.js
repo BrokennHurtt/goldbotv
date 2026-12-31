@@ -20,6 +20,7 @@ loadEnv();
 
 const PUB = path.join(__dirname, 'public');
 const { adminAuthorized, createDashboard } = require('./lib/dashboard-ui');
+const analysisSessions = require('./lib/analysis-session').createAnalysisSessions();
 const publicBridgeUrl = (process.env.MT5_URL || 'http://127.0.0.1:5001').replace(/\/+$/, '');
 async function publicBridge(pathname) {
   const response = await fetch(publicBridgeUrl + pathname, { signal: AbortSignal.timeout(9000) });
@@ -291,7 +292,20 @@ http.createServer(async (req, res) => {
       res.setHeader('Allow', 'GET, HEAD');
       return send(res, 405, { error: 'Method not allowed' });
     }
-    if (!publicRead && !adminAuthorized(req.headers.authorization, process.env)) {
+    if (pathname === '/api/analysis-session') {
+      if (!analysisSessions.sameOrigin(req)) return send(res, 403, { error: 'Cross-site request rejected' });
+      if (req.method === 'GET') return send(res, 200, { active: analysisSessions.active(req, process.env.BASIC_PASS) });
+      if (req.method === 'DELETE') {
+        analysisSessions.logout(req, res);
+        return send(res, 200, { active: false });
+      }
+      res.setHeader('Allow', 'GET, DELETE');
+      return send(res, 405, { error: 'Method not allowed' });
+    }
+    const basic = adminAuthorized(req.headers.authorization, process.env);
+    const analysisRoute = analysisSessions.authorizedRoute(pathname, req.method);
+    const session = analysisRoute && analysisSessions.active(req, process.env.BASIC_PASS);
+    if (!publicRead && !basic && !session) {
       res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="pujix", charset="UTF-8"', 'Cache-Control': 'no-store' });
       return res.end('Auth required');
     }
@@ -302,6 +316,8 @@ http.createServer(async (req, res) => {
     if (!publicRead && ['cross-site', 'same-site'].includes(req.headers['sec-fetch-site'])) {
       return send(res, 403, { error: 'Cross-site request rejected' });
     }
+    if (analysisRoute && basic && !session) analysisSessions.issue(req, res);
+    if (analysisRoute && session) res.setHeader('X-Goldbot-Session', 'active');
     if (pathname === '/api/dbg') {
       const out = {};
       try {
