@@ -651,3 +651,41 @@ test('Manual price scale and pan survive repeated refresh', browserTest, async (
     await page.close();
   });
 });
+test('Adaptive limit overlays expire and historical receipts reveal no active levels', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    const { page, state } = await fixture(browser, origin, true);
+    await page.addInitScript(() => {
+      window.adaptiveLevels = [];
+      addEventListener('goldbot-analysis-levels', event => window.adaptiveLevels.push(event.detail));
+    });
+    let historical = false;
+    state.ai = route => route.fulfill({ json: {
+      requestId: route.request().headers()['x-analysis-request-id'],
+      at: seed, historical,
+      signal: { verdict:'WAIT',market_regime:'Fixture range',rationale:'Fixture rationale',
+        evidence:[{tf:'M15',concept:'Order block',description:'Fixture candle',timestamp:new Date(seed-900000).toISOString()}],
+        trade_plan:{side:'BUY',order_type:'LIMIT',entry_low:3530,entry_high:3531,stop_loss:3524,tp1:3540,valid_minutes:1} }
+    }});
+    const submit = page.locator('#market-run');
+    const result = page.locator('#market-result');
+    await page.goto(origin+'/dashboard');
+    await submit.click();
+    await page.locator('#analysis-user').fill('admin');
+    await page.locator('#analysis-password').fill('fixture');
+    await page.locator('#analysis-auth button[type=submit]').click();
+    await result.getByText('BUY LIMIT',{exact:true}).waitFor();
+    await result.getByText('AI Evidence',{exact:true}).waitFor();
+    assert.deepEqual(await page.evaluate(()=>window.adaptiveLevels.at(-1)),{
+      entryLow:3530,entryHigh:3531,sl:3524,tp1:3540
+    });
+    await page.clock.fastForward(61000);
+    await result.getByText('Historical',{exact:true}).waitFor();
+    assert.equal(await page.evaluate(()=>window.adaptiveLevels.at(-1)),null);
+    assert.equal(await result.getByText('BUY LIMIT',{exact:true}).count(),0);
+    historical = true;
+    await submit.click();
+    await page.getByText('Historical analysis result.').waitFor();
+    assert.equal(await page.evaluate(()=>window.adaptiveLevels.at(-1)),null);
+    await page.close();
+  });
+});

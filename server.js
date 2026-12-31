@@ -176,7 +176,10 @@ function beginAnalysis(symbol, requestId, cachedData) {
         await require('./lib/analyze').checkWebsiteMarket(symbol);
         return { status: 200, payload: cachedWebsitePreview(cachedData, Date.now()) };
       }
-      const data = await require('./lib/analyze').analyze(symbol, null, { requestId });
+      const ai = require('./lib/analyze');
+      const data = process.env.WEBSITE_AI_ADAPTIVE === '1'
+        ? await ai.analyzeAdaptive(symbol, { requestId })
+        : await ai.analyze(symbol, null, { requestId });
       const result = { status: 200, payload: data };
       CACHE.set(symbol, { at: Date.now(), data, requestId });
       return result;
@@ -213,6 +216,19 @@ function historicalReceipt(outcome) {
 
 function cachedWebsitePreview(data, now) {
   const signal = data.signal;
+  if (signal && Object.hasOwn(signal, 'trade_plan')) {
+    return {
+      ...data,
+      cached: true,
+      historical: true,
+      signal: {
+        ...signal,
+        verdict: 'WAIT',
+        trade_plan: null,
+        rationale: 'Cached adaptive analysis is historical. No active setup.'
+      }
+    };
+  }
   const executable = signal?.pending || ['BUY', 'SELL'].includes(signal?.verdict);
   if (!executable) return { ...data, cached: true, historical: true };
   const validUntil = (signal.pending || signal).valid_until;

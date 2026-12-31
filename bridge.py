@@ -195,6 +195,19 @@ def price():
     return {"price": float(bid), "bid": float(bid),
             "ask": float(STATE["ask"] or 0), "ts": STATE["tick_ts"]}
 
+from exness_pair import PairedQuote
+from fastapi.responses import JSONResponse
+
+PAIRED = PairedQuote(SYMBOL)
+
+@app.get("/price/paired")
+async def paired_price():
+    pair = PAIRED.current()
+    if pair is None:
+        return JSONResponse({"error": "No fresh paired Exness quote"}, status_code=503,
+                            headers={"Cache-Control": "no-store"})
+    return JSONResponse(pair, headers={"Cache-Control": "no-store"})
+
 async def ws_loop():
     printed = 0
     while True:
@@ -204,6 +217,7 @@ async def ws_loop():
             url = ap.replace("https://", "wss://").replace("http://", "ws://") + path
             kw = {HDR: sign(path), "ping_interval": 20, "subprotocols": ["exness-ws-protocol"]}
             async with websockets.connect(url, **kw) as ws:
+                PAIRED.reset()
                 print("ws connected via", HDR)
                 await ws.send(json.dumps({"id": "tick1",
                                           "subscribe": {"event": "ticks",
@@ -216,6 +230,7 @@ async def ws_loop():
                         m = json.loads(raw)
                     except Exception:
                         continue
+                    PAIRED.observe(m)
                     b = deep(m, {"bid", "b"})
                     a = deep(m, {"ask", "a"})
                     if b:
@@ -223,7 +238,9 @@ async def ws_loop():
                         STATE["tick_ts"] = time.time()
                     if a:
                         STATE["ask"] = a
+                PAIRED.reset()
         except Exception as e:
+            PAIRED.reset()
             print("ws err:", repr(e)[:200])
             await asyncio.sleep(3)
 
