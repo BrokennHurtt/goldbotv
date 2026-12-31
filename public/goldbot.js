@@ -345,7 +345,7 @@
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
       trackingMode: { exitMode: LightweightCharts.TrackingModeExitMode.OnTouchEnd },
       grid: { vertLines: { color: '#1d1e21' }, horzLines: { color: '#1d1e21' } },
-      rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true },
+      rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true, shiftVisibleRangeOnNewBar: false },
       handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true }
     });
