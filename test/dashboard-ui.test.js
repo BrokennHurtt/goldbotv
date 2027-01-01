@@ -17,6 +17,39 @@ const row = { id: 1, at: now, symbol: 'XAUUSD', src: 'scan', sent: true, verdict
   status: 'win', entry_low: 3100, entry_high: 3101, sl: 3090, tp1: 3112, tp2: 9999, result_r: 1.1,
   valid_minutes: 120, tracker_fill_provenance: { provider: 'internal' }, secret: 'private' };
 
+test('terminal quote coalesces verified pairs and declines stale, inverted and holiday quotes', async () => {
+  let at = Date.UTC(2026, 11, 31, 21, 57, 30);
+  let calls = 0;
+  let quote = { symbol: 'XAUUSD', source: 'exness_ws', bid: 3500, ask: 3500.123, sourceAt: at, secret: 'fixture' };
+  const dashboard = createDashboard({ now: () => at, getPairedQuote: async () => { calls++; return quote; },
+    getQuote: () => assert.fail('Paired quote must not fall back to the legacy feed') });
+  const read = () => request(dashboard, '/api/dashboard/quote?paired=1');
+  const concurrent = await Promise.all(Array.from({ length: 10 }, read));
+  assert.equal(calls, 1);
+  for (const result of concurrent) {
+    assert.equal(result.status, 200);
+    assert.deepEqual(JSON.parse(result.body), {
+      bid: 3500, ask: 3500.123, price: 3500, at, sourceAt: at, stale: false, marketState: 'open'
+    });
+  }
+  at += 2500;
+  quote = { ...quote, ask: 3499 };
+  assert.equal(JSON.parse((await read()).body).marketState, 'unavailable');
+  assert.equal(calls, 2);
+  at += 22000;
+  quote = { ...quote, ask: 3500.123 };
+  assert.equal((await read()).status, 503);
+  assert.equal(calls, 3);
+  at = Date.UTC(2027, 0, 1, 8);
+  const holiday = await read();
+  assert.equal(holiday.status, 200);
+  assert.deepEqual(JSON.parse(holiday.body), { marketState: 'closed', stale: true });
+  assert.equal(calls, 3);
+  at = Date.UTC(2027, 0, 3, 23, 3);
+  assert.equal((await read()).status, 503);
+  assert.equal(calls, 3);
+});
+
 function server(password, fetch) {
   let handle, calls = 0;
   const deps = {

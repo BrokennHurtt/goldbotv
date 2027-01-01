@@ -30,10 +30,12 @@ async function publicBridge(pathname) {
 const publicDashboard = createDashboard({
   directory: PUB,
   listSince: since => require('./lib/store').listSince(since),
+  listAnalytics: (since, until) => require('./lib/store').listPublishedAnalytics(since, until),
   getNews: () => require('./lib/news').getNews(),
   getCalendar: () => require('./lib/cal').get(),
   assessCandles: rows => require('./lib/quality').assess(rows),
   getQuote: () => publicBridge('/price'),
+  getPairedQuote: () => publicBridge('/price/paired'),
   async getCandles(_symbol, tf, limit) {
     // Public chart requests must not draw from scanner/tracker provider credits.
     const query = new URLSearchParams({ tf, n: String(limit), tracker: '1' });

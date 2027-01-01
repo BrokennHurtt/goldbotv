@@ -47,6 +47,7 @@ async function withBrowser(check, market = {}) {
           bars: series.data(), range: chart.timeScale().getVisibleLogicalRange(),
           lines: [...lines].map(line => line.options()), lastValue: series.options().lastValueVisible,
           nativeLine: series.options().priceLineVisible, colors: series.options(),
+          grid: chart.options().grid, priceScale: chart.priceScale('right').options(),
           fixedY: series.priceToCoordinate(3532),
           candleY: series.priceToCoordinate(series.data().at(-1)?.close),
           bidY: series.priceToCoordinate([...lines].find(line => line.options().lineStyle === api.LineStyle.Dotted)?.options().price)
@@ -78,6 +79,53 @@ async function withBrowser(check, market = {}) {
   }
 }
 
+test('premium terminal displays verified pair, candle details and settings on desktop and mobile', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    for (const mobile of [false, true]) {
+      const { page, state } = await fixture(browser, origin, mobile);
+      state.quote = { price: 3532, bid: 3532, ask: 3532.17, at: seed, marketState: 'open', stale: false };
+      await page.goto(origin + '/dashboard');
+      await page.locator('#chart-message').waitFor({ state: 'hidden' });
+      assert.equal(await page.locator('#pair-ask').innerText(), '3,532.17');
+      assert.equal(await page.locator('#pair-spread').innerText(), '0.170');
+      assert.match(await page.locator('#feed').innerText(), /Market Open/);
+      assert.match(await page.locator('#candle-countdown').innerText(), /^00:[12]\d$/);
+      assert.equal(await page.locator('#candle-o').innerText(), '3,530.00');
+      await page.locator('#chart-settings-toggle').click();
+      await page.locator('#chart-grid').uncheck();
+      await page.locator('#chart-log').check();
+      await page.locator('#chart-auto').uncheck();
+      await page.locator('#candle-up').fill('#28a170');
+      let chart = await page.evaluate(() => inspectChart());
+      assert.equal(chart.grid.horzLines.visible, false);
+      assert.equal(chart.priceScale.mode, 1);
+      assert.equal(chart.priceScale.autoScale, false);
+      assert.equal(chart.colors.upColor, '#28a170');
+      await page.locator('#chart-settings-toggle').click();
+      await page.evaluate(() => setTestVisibleRange({ from: 5, to: 25 }));
+      await page.clock.runFor(100);
+      await page.locator('#chart-live').click();
+      await page.clock.runFor(100);
+      chart = await page.evaluate(() => inspectChart());
+      assert.ok(chart.range.to >= 59);
+      assert.ok(Math.abs(chart.range.to - chart.range.from - 20) < 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.locator('#fullscreen').click();
+      await page.waitForFunction(() => document.querySelector('#fullscreen').getAttribute('aria-pressed') === 'true');
+      await page.locator('#fullscreen').click();
+      await page.waitForFunction(() => document.querySelector('#fullscreen').getAttribute('aria-pressed') === 'false');
+      state.quote = { marketState: 'closed', stale: true };
+      await page.clock.fastForward(2000);
+      await page.waitForFunction(() => document.querySelector('#feed').textContent.includes('Market Closed'));
+      assert.equal(await page.locator('#pair-ask').innerText(), '—');
+      assert.equal(await page.locator('#candle-countdown').innerText(), '—');
+      assert.match(await page.locator('#quote-time').innerText(), /Historical close/);
+      assert.equal(await page.locator('#quote').innerText(), '3,531.00');
+      await page.close();
+    }
+  });
+});
+
 async function fixture(browser, origin, mobile = false) {
   const page = await browser.newPage({ viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 960 },
     isMobile: mobile, hasTouch: mobile });
@@ -102,6 +150,13 @@ async function fixture(browser, origin, mobile = false) {
     if (url.pathname === '/api/dashboard/signals') return reply({
       signals: state.signals ?? [{ id: 1, status: 'pending', entryLow: 3530, entryHigh: 3531, sl: 3524, tp1: 3540 }],
       stats: { win: 1, loss: 1, scored: 2, netR: 0.2 }
+    });
+    if (url.pathname === '/api/dashboard/statistics') return reply({
+      asOf: seed,
+      signals: (state.signals ?? []).map((row, index) => ({
+        ...row, at: seed - 60000, closedAt: seed - 50000 + index,
+        resultR: row.status === 'loss' ? -1 : row.status === 'win' ? 1.2 : null
+      }))
     });
     if (['/api/analyze', '/api/free'].includes(url.pathname)) {
       state.requests.push({ type: url.pathname, method: req.method(), id: req.headers()['x-analysis-request-id'] });
@@ -447,11 +502,13 @@ test('The dotted Bid line and axis share candle direction and the SELL theme sta
         await page.screenshot({ path: path.join(process.env.GOLDBOT_SCREENSHOTS, 'goldbot-v32-sell-mobile.png') });
       }
       await page.goto(origin + '/statistics');
-      await page.locator('[data-outcome=loss]').waitFor();
-      assert.equal(await colorOf('[data-outcome=loss]'), redRgb);
-      assert.equal(await page.locator('[data-outcome=loss] progress').evaluate(node =>
-        getComputedStyle(node).accentColor), redRgb);
-      assert.equal(await colorOf('#stats-metrics .metric:nth-child(3) strong'), redRgb);
+      const loss = '#outcome-legend [data-outcome=loss]';
+      await page.locator(loss).waitFor();
+      assert.equal(await page.locator(loss + ' strong').innerText(), '1');
+      assert.equal(await colorOf(loss + ' strong'), redRgb);
+      assert.equal(await page.locator(loss + ' i').evaluate(node => getComputedStyle(node).backgroundColor), redRgb);
+      assert.match(await page.locator('#outcome-donut').evaluate(node => getComputedStyle(node).backgroundImage), /rgb\(240, 82, 82\)/);
+      assert.equal(await colorOf('#stats-metrics [data-outcome=loss] strong'), redRgb);
 
       state.ai = route => route.fulfill({ json: { requestId: route.request().headers()['x-analysis-request-id'],
         signal: { verdict: 'SELL', entry: { low: 3532, high: 3533 }, stop_loss: 3536, tp1: 3524 } } });

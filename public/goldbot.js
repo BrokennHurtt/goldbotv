@@ -16,9 +16,14 @@
   const params = new URLSearchParams(location.search);
   const isHistory = route === '/history' || params.get('tab') === 'history';
   const formatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const timestampFormatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
   const format = value => Number.isFinite(value) ? formatter.format(value) : '—';
   const stamp = value => Number.isFinite(value)
-    ? new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(value) + ' UTC' : '—';
+    ? timestampFormatter.format(value) + ' UTC' : '—';
+  const setText = (id, value) => {
+    const el = $(id);
+    if (el.textContent !== value) el.textContent = value;
+  };
   const element = (tag, text, cls) => {
     const item = document.createElement(tag);
     if (cls) item.className = cls;
@@ -32,7 +37,8 @@
   }
   function feed(state, label) {
     $('feed').dataset.state = state;
-    $('feed').lastElementChild.textContent = label;
+    const text = $('feed').lastElementChild;
+    if (text.textContent !== label) text.textContent = label;
   }
 
   $('page-title').textContent = page[0];
@@ -42,6 +48,7 @@
   $('dashboard-view').hidden = !isDashboard;
   $('list-view').hidden = !isList;
   $('statistics-view').hidden = !isStats;
+  $('feed').hidden = isStats;
   $('analysis-view').hidden = !isAnalysis;
   if (isDashboard) {
     $('dashboard-ai').append($('market-analysis'));
@@ -63,26 +70,57 @@
   }
 
   let quotePending = false;
+  let marketState = 'unavailable';
+  let lastHistorical;
+
+  function pairedReadout(q) {
+    const paired = q?.marketState === 'open' && freshBid(q) &&
+      Number.isFinite(q.bid) && q.bid === q.price && Number.isFinite(q.ask) && q.ask >= q.bid;
+    setText('pair-bid', paired ? format(q.bid) : '—');
+    setText('pair-ask', paired ? format(q.ask) : '—');
+    setText('pair-spread', paired ? (q.ask - q.bid).toFixed(3) : '—');
+  }
+
+  function marketReadout() {
+    if (!isDashboard) return;
+    const live = freshBid(liveBid) && marketState === 'open';
+    const state = marketState === 'closed' ? 'Market Closed' : live ? 'Market Open' : 'Quote Unavailable';
+    feed(live ? 'live' : 'stale', state);
+    if (live) {
+      setText('quote', format(liveBid.price));
+      setText('quote-time', 'Bid · ' + stamp(liveBid.at));
+    } else {
+      setText('quote', lastHistorical ? format(lastHistorical.close) : '—');
+      setText('quote-time', lastHistorical ? 'Historical close · ' + stamp(lastHistorical.time * 1000) : 'Awaiting market data');
+    }
+    pairedReadout(live ? liveBid : null);
+    const now = Date.now();
+    const interval = frameSeconds[tf] * 1000;
+    const remaining = Math.ceil((interval - now % interval) / 1000);
+    setText('candle-countdown', live && forming(lastHistorical?.time, now)
+      ? String(Math.floor(remaining / 60)).padStart(2, '0') + ':' + String(remaining % 60).padStart(2, '0')
+      : '—');
+  }
+
   async function quote() {
     if (quotePending) return;
     quotePending = true;
     try {
-      const q = await request('/api/dashboard/quote', AbortSignal.timeout(5000));
-      if (!Number.isFinite(q.price) || q.price <= 0) throw new Error('Quote unavailable');
-      const live = !q.preview && !q.stale && freshBid(q);
+      const q = await request('/api/dashboard/quote?paired=1', AbortSignal.timeout(5000));
+      const live = !q.preview && !q.stale && freshBid(q) && (!q.marketState || q.marketState === 'open');
       if (isDashboard) {
         liveBid = live ? q : null;
+        marketState = q.marketState === 'closed' ? 'closed' : live ? 'open' : 'unavailable';
         updateChartBid();
+        marketReadout();
       }
-      if (isDashboard) {
-        $('quote').textContent = format(q.price);
-        $('quote-time').textContent = q.preview ? 'Sample quote' : Number.isFinite(q.at) ? stamp(q.at) : 'Last available quote';
-      }
-      feed(live ? 'live' : 'stale', q.preview ? 'Local preview · sample data' : live ? 'Live market feed' : 'Last available quote');
+      else feed(live ? 'live' : 'stale', q.marketState === 'closed' ? 'Market Closed' : live ? 'Market Open' : 'Quote Unavailable');
     } catch {
       liveBid = null;
+      marketState = 'unavailable';
       updateChartBid();
-      feed('stale', 'Quote unavailable');
+      if (isDashboard) marketReadout();
+      else feed('stale', 'Quote Unavailable');
     } finally {
       quotePending = false;
     }
@@ -142,29 +180,6 @@
     return article;
   }
 
-  function metrics(target, s) {
-    const resolved = s.win + s.loss;
-    target.replaceChildren(...[
-      ['Win rate', resolved ? Math.round(100 * s.win / resolved) + '%' : '—'],
-      ['Wins', String(s.win)], ['Losses', String(s.loss)], ['Net R', s.scored ? s.netR.toFixed(2) + 'R' : '—']
-    ].map(([title, value]) => {
-      const box = element('div', undefined, 'metric');
-      const paths = {
-        'Win rate': '<path d="M8 3h8v5a4 4 0 0 1-8 0zM8 5H4v2a4 4 0 0 0 4 4M16 5h4v2a4 4 0 0 1-4 4M12 12v6M8 21h8M10 18h4"/>',
-        'Wins': '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
-        'Losses': '<circle cx="12" cy="12" r="9"/><path d="m9 9 6 6m0-6-6 6"/>',
-        'Net R': '<path d="M3 3v18h18M7 15l5-5 4 3 5-7"/>'
-      };
-      const head = element('div', undefined, 'metric-head');
-      const badge = element('span', undefined, 'metric-icon');
-      badge.setAttribute('aria-hidden', 'true');
-      badge.innerHTML = '<svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' + (paths[title] || '') + '</svg>';
-      head.append(element('small', title), badge);
-      box.append(head, element('strong', value));
-      return box;
-    }));
-  }
-
   let selected = null;
   let analysisLevels = null;
   let activeSignal = null;
@@ -192,9 +207,19 @@
   let tf = 'M15';
   let candleRequest, signalRequest, currentChartTf;
   let liveBid, bidLine, candleSnapshot;
+  let candleSelection;
   const bullish = '#39dc95';
   const bearish = getComputedStyle(document.documentElement).getPropertyValue('--red').trim();
+  let candleUp = bullish;
+  let candleDown = bearish;
   const frameSeconds = { M5: 300, M15: 900, H1: 3600, H4: 14400 };
+
+  function candleReadout(bar) {
+    setText('candle-at', bar ? stamp(bar.time * 1000) : '—');
+    for (const [id, field] of [['o','open'], ['h','high'], ['l','low'], ['c','close']]) {
+      setText('candle-' + id, format(bar?.[field]));
+    }
+  }
 
   function freshBid(quote) {
     const age = Date.now() - quote?.at;
@@ -216,6 +241,7 @@
         series.applyOptions({ lastValueVisible: true, priceLineVisible: true });
         separateOverlayLines();
       }
+      candleReadout(candles.find(bar => bar.time === candleSelection) || candles.at(-1));
       return;
     }
 
@@ -228,7 +254,7 @@
         high: Math.max(last.high, close), low: Math.min(last.low, close) });
     }
 
-    const color = close >= last.open ? bullish : bearish;
+    const color = close >= last.open ? candleUp : candleDown;
     const style = { price: liveBid.price, color, axisLabelColor: color };
     if (!bidLine) {
       series.applyOptions({ lastValueVisible: false, priceLineVisible: false });
@@ -236,6 +262,7 @@
         axisLabelVisible: true, lineVisible: true });
     } else bidLine.applyOptions(style);
     separateOverlayLines();
+    candleReadout(series.data().find(bar => bar.time === candleSelection) || series.data().at(-1));
   }
 
   function separateOverlayLines() {
@@ -301,8 +328,11 @@
     const chosen = tf;
     if (reset) {
       candleSnapshot = null;
+      candleSelection = undefined;
+      lastHistorical = null;
       series.setData([]);
       updateChartBid();
+      marketReadout();
       $('chart-message').hidden = false;
       $('chart-message').textContent = 'Loading market candles…';
     }
@@ -320,6 +350,7 @@
       const following = logical && logical.to >= previous.length - 1;
       const last = data.candles.at(-1);
       const prior = previous.at(-1);
+      lastHistorical = { ...last };
       if (!reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
         last.high = Math.max(last.high, prior.high);
         last.low = Math.min(last.low, prior.low);
@@ -340,6 +371,7 @@
       }
       currentChartTf = chosen;
       updateChartBid();
+      marketReadout();
       $('chart-message').hidden = true;
       $('chart-caption').textContent = chosen + ' candlesticks · UTC' + (data.preview ? ' · Sample candles' : data.stale ? ' · Last available candles' : '');
       if (isDashboard && data.quality) window.dispatchEvent(new CustomEvent('goldbot-chart-quality', { detail: data.quality }));
@@ -359,10 +391,10 @@
       return;
     }
     chart = LightweightCharts.createChart($('candles'), {
-      autoSize: true, layout: { background: { color: '#090909' }, textColor: '#92949d', fontFamily: 'Inter, Segoe UI, sans-serif' },
+      autoSize: true, layout: { background: { color: '#000000' }, textColor: '#bdb5a6', fontFamily: 'Inter, Segoe UI, sans-serif' },
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
       trackingMode: { exitMode: LightweightCharts.TrackingModeExitMode.OnTouchEnd },
-      grid: { vertLines: { color: '#1d1e21' }, horzLines: { color: '#1d1e21' } },
+      grid: { vertLines: { color: '#221f1a' }, horzLines: { color: '#221f1a' } },
       rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true, shiftVisibleRangeOnNewBar: false },
       handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true }
@@ -371,6 +403,11 @@
       borderVisible: true, borderUpColor: bullish, borderDownColor: bearish,
       wickUpColor: bullish, wickDownColor: bearish });
     window.initGoldbotDrawings?.(chart, series);
+    chart.subscribeCrosshairMove(param => {
+      const candle = param.seriesData.get(series);
+      candleSelection = candle ? param.time : undefined;
+      candleReadout(candle ? { ...candle, time: param.time } : series.data().at(-1));
+    });
     document.querySelectorAll('[data-tf]').forEach(button => button.addEventListener('click', () => {
       if (tf === button.dataset.tf) return;
       tf = button.dataset.tf;
@@ -388,6 +425,40 @@
     $('zoom-out').addEventListener('click', () => zoom(1.25));
     $('zoom-in').addEventListener('click', () => zoom(0.8));
     $('chart-reset').addEventListener('click', () => scale.fitContent());
+    $('chart-live').addEventListener('click', () => {
+      const range = scale.getVisibleLogicalRange();
+      const count = series.data().length;
+      if (!range || !count) return;
+      const to = count + 2;
+      scale.setVisibleLogicalRange({ from: to - (range.to - range.from), to });
+    });
+    const settings = $('chart-settings'), settingsToggle = $('chart-settings-toggle');
+    settingsToggle.addEventListener('click', () => {
+      settings.hidden = !settings.hidden;
+      const price = chart.priceScale('right').options();
+      $('chart-auto').checked = price.autoScale;
+      $('chart-log').checked = price.mode === LightweightCharts.PriceScaleMode.Logarithmic;
+      settingsToggle.setAttribute('aria-expanded', String(!settings.hidden));
+    });
+    const setColors = () => {
+      candleUp = $('candle-up').value;
+      candleDown = $('candle-down').value;
+      series.applyOptions({ upColor: candleUp, downColor: candleDown, borderUpColor: candleUp,
+        borderDownColor: candleDown, wickUpColor: candleUp, wickDownColor: candleDown });
+      updateChartBid();
+    };
+    $('candle-up').addEventListener('input', setColors);
+    $('candle-down').addEventListener('input', setColors);
+    $('chart-grid').addEventListener('change', event => chart.applyOptions({ grid: {
+      vertLines: { visible: event.target.checked }, horzLines: { visible: event.target.checked }
+    } }));
+    const priceScale = chart.priceScale('right');
+    $('chart-auto').addEventListener('change', event => priceScale.applyOptions({ autoScale: event.target.checked }));
+    const modes = LightweightCharts.PriceScaleMode;
+    $('chart-log-option').hidden = !Number.isInteger(modes?.Logarithmic);
+    $('chart-log').addEventListener('change', event => priceScale.applyOptions({
+      mode: event.target.checked ? modes.Logarithmic : modes.Normal
+    }));
     const frame = $('chart-frame'), toggle = $('fullscreen');
     function updateFullscreen() {
       const full = document.fullscreenElement === frame || frame.classList.contains('expanded');
@@ -408,7 +479,15 @@
       } catch { expand(true); }
     });
     document.addEventListener('fullscreenchange', updateFullscreen);
-    document.addEventListener('keydown', event => { if (event.key === 'Escape') expand(false); });
+    document.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      if (!settings.hidden) {
+        settings.hidden = true;
+        settingsToggle.setAttribute('aria-expanded', 'false');
+        settingsToggle.focus();
+      }
+      expand(false);
+    });
     loadCandles(true);
   }
 
@@ -417,7 +496,7 @@
     const controller = new AbortController();
     signalRequest = controller;
     const requested = new URLSearchParams(location.search).get('signal');
-    const days = isDashboard ? (requested ? '90' : '30') : $(isStats ? 'stats-days' : 'days').value;
+    const days = isDashboard ? (requested ? '90' : '30') : $('days').value;
     try {
       const data = await request('/api/dashboard/signals?days=' + days,
         AbortSignal.any([controller.signal, AbortSignal.timeout(8000)]));
@@ -438,40 +517,31 @@
         $('list-note').textContent = note;
         $('signal-list').replaceChildren(...(rows.length ? rows.map(row => card(row, true)) :
           [element('p', isHistory ? 'No closed signals in this period.' : 'No active published signals.', 'empty')]));
-      } else if (isStats) {
-        metrics($('stats-metrics'), data.stats);
-        const groups = Object.entries(data.stats).filter(([key]) => ['win','loss','expired','open','pending'].includes(key));
-        const total = groups.reduce((sum, [, count]) => sum + count, 0);
-        $('stats-outcomes').replaceChildren(...groups.map(([key, count]) => {
-          const row = element('div', undefined, 'outcome');
-          row.dataset.outcome = key;
-          const progress = element('progress');
-          progress.max = total || 1;
-          progress.value = count;
-          progress.setAttribute('aria-label', key + ': ' + count);
-          row.append(element('span', key.toUpperCase()), progress, element('span', String(count)));
-          return row;
-        }));
-        $('stats-note').textContent = 'Win rate uses resolved WIN and LOSS signals. ' + note;
       }
     } catch {
       if (controller.signal.aborted) return;
       if (isDashboard && analysisLevels) return;
-      const target = isDashboard ? overlayNote : $(isStats ? 'stats-note' : 'list-note');
+      const target = isDashboard ? overlayNote : $('list-note');
       target.textContent = 'Published signal data temporarily unavailable.';
     }
   }
 
-  quote();
-  setInterval(() => { if (!document.hidden) quote(); }, 2000);
+  if (!isStats) {
+    quote();
+    setInterval(() => { if (!document.hidden) quote(); }, 2000);
+  }
   if (isDashboard) {
     setupChart();
     setInterval(() => { if (!document.hidden) loadCandles(); }, 30000);
+    setInterval(() => {
+      if (document.hidden) return;
+      if (marketState === 'open' && !freshBid(liveBid)) updateChartBid();
+      marketReadout();
+    }, 1000);
   }
-  if (isDashboard || isList || isStats) {
+  if (isDashboard || isList) {
     signals();
     setInterval(() => { if (!document.hidden) signals(); }, 30000);
   }
   $('days').addEventListener('change', signals);
-  $('stats-days').addEventListener('change', signals);
 })();
