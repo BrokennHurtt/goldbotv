@@ -264,8 +264,10 @@ test('Two-second browser quote polling shares the quote cache and skips in-fligh
   await withBrowser(async (browser, origin) => {
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
-    await page.clock.install({ time: seed - 60000 });
-    await page.clock.pauseAt(seed);
+    await page.clock.install({ time: seed });
+    // Pause ahead of the running clock, then align it to the fixture before navigation.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 60_000);
+    await page.clock.setSystemTime(seed);
     let browserCalls = 0;
     let responses = 0;
     let hold;
