@@ -276,6 +276,23 @@
     separateOverlayLines();
   }
 
+  function sameCandle(a, b) {
+    return a.time === b.time && a.open === b.open && a.high === b.high &&
+      a.low === b.low && a.close === b.close;
+  }
+
+  function reconcileCandles(previous, next) {
+    if (!previous.length || previous.length > next.length ||
+        !previous.slice(0, -1).every((bar, i) => sameCandle(bar, next[i])) ||
+        previous.at(-1).time !== next[previous.length - 1].time) {
+      series.setData(next);
+      return;
+    }
+    const oldLast = previous.at(-1);
+    if (!sameCandle(oldLast, next[previous.length - 1])) series.update(next[previous.length - 1]);
+    next.slice(previous.length).forEach(bar => series.update(bar));
+  }
+
   async function loadCandles(reset = false) {
     if (!chart) return;
     candleRequest?.abort();
@@ -298,25 +315,26 @@
       const logical = scale.getVisibleLogicalRange();
       const previous = series.data();
       const visible = scale.getVisibleRange();
-      const anchor = previous.findIndex(bar => data.candles.some(next => next.time === bar.time));
+      const indices = new Map(data.candles.map((bar, i) => [bar.time, i]));
+      const anchor = previous.findIndex(bar => indices.has(bar.time));
+      const following = logical && logical.to >= previous.length - 1;
       const last = data.candles.at(-1);
       const prior = previous.at(-1);
       if (!reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
         last.high = Math.max(last.high, prior.high);
         last.low = Math.min(last.low, prior.low);
       }
-      series.setData(data.candles);
+      reconcileCandles(previous, data.candles);
       candleSnapshot = { tf: chosen, cachedAt: data.cachedAt ?? 0, stale: data.stale || data.preview };
       if (reset || !logical || currentChartTf !== chosen) {
         const last = data.candles.length - 1;
         scale.setVisibleLogicalRange({ from: Math.max(0, last - ($('candles').clientWidth < 500 ? 38 : 75)), to: last + 3 });
-      } else if (anchor >= 0) {
-        const nextIndex = data.candles.findIndex(bar => bar.time === previous[anchor].time);
-        const shift = nextIndex - anchor;
-        scale.setVisibleLogicalRange({
-          from: logical.from + shift,
-          to: logical.to + shift
-        });
+      } else if (following || anchor >= 0) {
+        const shift = following ? data.candles.length - previous.length : indices.get(previous[anchor].time) - anchor;
+        const desired = { from: logical.from + shift, to: logical.to + shift };
+        const actual = scale.getVisibleLogicalRange();
+        if (!actual || actual.from !== desired.from || actual.to !== desired.to)
+          scale.setVisibleLogicalRange(desired);
       } else if (visible) {
         scale.setVisibleRange(visible);
       }
@@ -345,7 +363,7 @@
       crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
       trackingMode: { exitMode: LightweightCharts.TrackingModeExitMode.OnTouchEnd },
       grid: { vertLines: { color: '#1d1e21' }, horzLines: { color: '#1d1e21' } },
-      rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true },
+      rightPriceScale: { borderColor: '#292b30' }, timeScale: { borderColor: '#292b30', timeVisible: true, shiftVisibleRangeOnNewBar: false },
       handleScale: { pinch: true, mouseWheel: true, axisPressedMouseMove: { time: true, price: true }, axisDoubleClickReset: true },
       handleScroll: { horzTouchDrag: true, vertTouchDrag: true, pressedMouseMove: true, mouseWheel: true }
     });

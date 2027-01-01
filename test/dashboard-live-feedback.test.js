@@ -41,10 +41,13 @@ async function withBrowser(check, market = {}) {
           return line;
         };
         series.removePriceLine = line => { lines.delete(line); remove(line); };
+        window.setTestVisibleRange = range => chart.timeScale().setVisibleLogicalRange(range);
+        window.setTestPriceManual = () => chart.priceScale("right").applyOptions({ autoScale: false });
         window.inspectChart = () => ({
           bars: series.data(), range: chart.timeScale().getVisibleLogicalRange(),
           lines: [...lines].map(line => line.options()), lastValue: series.options().lastValueVisible,
           nativeLine: series.options().priceLineVisible, colors: series.options(),
+          fixedY: series.priceToCoordinate(3532),
           candleY: series.priceToCoordinate(series.data().at(-1)?.close),
           bidY: series.priceToCoordinate([...lines].find(line => line.options().lineStyle === api.LineStyle.Dotted)?.options().price)
         });
@@ -261,7 +264,7 @@ test('Two-second browser quote polling shares the quote cache and skips in-fligh
   await withBrowser(async (browser, origin) => {
     const page = await browser.newPage();
     page.setDefaultTimeout(6000);
-    await page.clock.install({ time: seed - 100 });
+    await page.clock.install({ time: seed - 60000 });
     await page.clock.pauseAt(seed);
     let browserCalls = 0;
     let responses = 0;
@@ -687,5 +690,45 @@ test('Adaptive limit overlays expire and historical receipts reveal no active le
     await page.getByText('Historical analysis result.').waitFor();
     assert.equal(await page.evaluate(()=>window.adaptiveLevels.at(-1)),null);
     await page.close();
+  });
+});
+
+test('repeated rolling refresh preserves historical time anchors and live following', browserTest, async () => {
+  await withBrowser(async (browser, origin) => {
+    for (const mobile of [false,true]) {
+      const {page,state}=await fixture(browser,origin,mobile);
+      await page.goto(origin+'/dashboard');
+      await page.waitForFunction(()=>window.inspectChart?.().bars.length===60);
+      const inspect=()=>page.evaluate(()=>window.inspectChart());
+      const set=range=>page.evaluate(r=>window.setTestVisibleRange(r),range);
+      await set({from:18,to:39});
+      await page.waitForFunction(()=>Math.abs(window.inspectChart().range.from-18)<0.1);
+      await page.evaluate(()=>window.setTestPriceManual());
+      let prior=await inspect();
+      assert.ok(Number.isFinite(prior.fixedY));
+      for(let i=0;i<3;i++){
+        // Roll the provider window forward by one full M15 candle per refresh.
+        state.chartAt += 900000;
+        const expected=bucket(state.chartAt,900);
+        await page.clock.fastForward(30000);
+        await page.waitForFunction(t=>window.inspectChart().bars.at(-1).time===t,expected);
+        await page.waitForFunction(from=>Math.abs(window.inspectChart().range.from-from)<0.1,prior.range.from-1);
+        const fresh=await inspect();
+        assert.ok(Math.abs(fresh.range.from-(prior.range.from-1))<0.1, JSON.stringify({mobile,i,range:fresh.range,prior:prior.range}));
+        assert.ok(Math.abs(fresh.range.to-(prior.range.to-1))<0.1);
+        assert.ok(Math.abs(fresh.fixedY-prior.fixedY)<1, JSON.stringify({mobile,i,actual:fresh.fixedY,expected:prior.fixedY}));
+        prior=fresh;
+      }
+      await set({from:38,to:62});
+      await page.waitForFunction(()=>Math.abs(window.inspectChart().range.to-62)<0.1);
+      const live=await inspect();
+      state.chartAt += 900000;
+      await page.clock.fastForward(30000);
+      await page.waitForFunction(t=>window.inspectChart().bars.at(-1).time===t,bucket(state.chartAt,900));
+      const latest=await inspect();
+      assert.ok(Math.abs(latest.range.from-live.range.from)<0.1);
+      assert.ok(Math.abs(latest.range.to-live.range.to)<0.1);
+      await page.close();
+    }
   });
 });
