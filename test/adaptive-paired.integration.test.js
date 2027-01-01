@@ -67,7 +67,10 @@ for(const signal of decisions){
     assert.deepEqual(Object.keys(snapshot).sort(),['candles','quote','snapshot_at','symbol']);
     for(const [frame,bars] of Object.entries(snapshot.candles)){
       assert.equal(bars.length,63);
-      assert.ok(bars.every(c=>Date.parse(c.timestamp)+spans[frame]<=now));
+      assert.ok(bars.every(c=>c[0]*1000+spans[frame]<=now));
+      assert.deepEqual(bars.at(-1),[Math.floor(now/spans[frame])*spans[frame]/1000-spans[frame]/1000,105,106,104,105]);
+      const verbose=JSON.stringify(bars.map(([t,o,h,l,c])=>({timestamp:new Date(t*1000).toISOString(),o,h,l,c})));
+      assert.ok(Buffer.byteLength(JSON.stringify(bars))<Buffer.byteLength(verbose)*0.55);
     }
   });
 }
@@ -106,4 +109,47 @@ test('fabricated evidence and upstream errors fail without automatic retry',asyn
     await assert.rejects(a.run(),{code});
     assert.equal(a.requests.filter(r=>r.url.endsWith('/v1/messages')).length,1);
   }
+});
+
+test('limit boundary equality is rejected on both executable quote sides',async()=>{
+  for(const signal of [
+    {...decisions[2],trade_plan:{...decisions[2].trade_plan,entry_high:pair.ask}},
+    {...decisions[3],trade_plan:{...decisions[3].trade_plan,entry_low:pair.bid}}
+  ]) {
+    const a=setup({signal});
+    await assert.rejects(a.run(),{code:'AI_INVALID_RESPONSE'});
+    assert.equal(a.requests.filter(r=>r.url.endsWith('/v1/messages')).length,1);
+  }
+});
+
+test('in-flight duplicate IDs and post-charge failure cooldown prevent extra generation',async()=>{
+  const source=fs.readFileSync(path.resolve(__dirname,'../server.js'),'utf8');
+  const slice=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end));
+  const code=slice('function beginAnalysis','function sendAnalysis')+
+    slice('async function websiteAnalysis','const TF_MAP')+'\nwebsiteAnalysis';
+  let time=100000, calls=0, reject;
+  const paid=new Promise((_,r)=>{reject=r;});
+  const failure=Object.assign(new Error('Rejected'),{code:'AI_INVALID_RESPONSE',billingUncertain:true});
+  const run=vm.runInNewContext(code,{
+    Date:class extends Date{static now(){return time;}},
+    process:{env:{WEBSITE_AI_ADAPTIVE:'1'}},console:{log(){}},
+    require:()=>({analyzeAdaptive:()=>++calls===1?paid:Promise.resolve({signal:{verdict:'WAIT'}})}),
+    ANALYSIS_IN_FLIGHT:new Map(),ANALYSIS_RECEIPTS:new Map(),ADAPTIVE_FAILURES:new Map(),
+    ADAPTIVE_FAILURE_COOLDOWN_MS:30000, MAX_ANALYSIS_RECEIPTS:2048,ANALYSIS_RECEIPT_MS:86400000,
+    CACHE:new Map(),DAILY_CAP:10,callsToday:0,dayStamp:'',
+    analysisRequestId:s=>s,ANALYSIS_ERRORS:{AI_INVALID_RESPONSE:[502]},
+    analysisError:(code,billingUncertain)=>({status:502,payload:{code,billingUncertain}}),
+    sendAnalysis:(_,id,out,reuse)=>({id,out,reuse}),historicalReceipt:v=>v
+  });
+  const req=id=>({url:'/api/analyze?force=1',headers:{'x-analysis-request-id':id}});
+  const a=run(req('first'),{},'XAUUSD'),b=run(req('second'),{},'XAUUSD');
+  reject(failure);
+  assert.equal((await a).reuse,'new');
+  assert.equal((await b).reuse,'in-flight');
+  assert.equal((await run(req('third'),{},'XAUUSD')).reuse,'failure-cooldown');
+  assert.equal((await run(req('first'),{},'XAUUSD')).reuse,'receipt');
+  assert.equal(calls,1);
+  time+=30000;
+  assert.equal((await run(req('fourth'),{},'XAUUSD')).reuse,'new');
+  assert.equal(calls,2);
 });

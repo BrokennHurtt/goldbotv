@@ -117,6 +117,8 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const CACHE = new Map();
 const ANALYSIS_IN_FLIGHT = new Map();
 const ANALYSIS_RECEIPTS = new Map();
+const ADAPTIVE_FAILURES = new Map();
+const ADAPTIVE_FAILURE_COOLDOWN_MS = 30000;
 const ANALYSIS_RECEIPT_MS = 24 * 60 * 60 * 1000;
 const MAX_ANALYSIS_RECEIPTS = 2048;
 let callsToday = 0;
@@ -191,6 +193,8 @@ function beginAnalysis(symbol, requestId, cachedData) {
     operation.result = result;
     operation.finishedAt = Date.now();
     ANALYSIS_IN_FLIGHT.delete(symbol);
+    if (process.env.WEBSITE_AI_ADAPTIVE === '1' && result.payload.billingUncertain)
+      ADAPTIVE_FAILURES.set(symbol, operation);
     console.log('[website-ai-operation]', JSON.stringify({
       requestId, httpStatus: result.status, errorCode: result.payload.code,
       latencyMs: operation.finishedAt - started
@@ -275,6 +279,15 @@ async function websiteAnalysis(req, res, symbol) {
   if (active) {
     ANALYSIS_RECEIPTS.set(requestId, active);
     return sendAnalysis(res, requestId, await active.promise, 'in-flight', active.requestId);
+  }
+
+  const failed = ADAPTIVE_FAILURES.get(symbol);
+  if (failed) {
+    if (Date.now() - failed.finishedAt < ADAPTIVE_FAILURE_COOLDOWN_MS) {
+      ANALYSIS_RECEIPTS.set(requestId, failed);
+      return sendAnalysis(res, requestId, failed.result, 'failure-cooldown', failed.requestId);
+    }
+    ADAPTIVE_FAILURES.delete(symbol);
   }
 
   const force = /[?&]force=1(?:&|$)/.test(req.url);
