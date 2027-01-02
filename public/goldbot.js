@@ -14,6 +14,28 @@
   const isStats = route === '/statistics';
   const isAnalysis = route === '/analysis';
   const params = new URLSearchParams(location.search);
+  const symbol = isDashboard && params.get('symbol') === 'BTCUSDT' ? 'BTCUSDT' : 'XAUUSD';
+  const btc = symbol === 'BTCUSDT';
+  const symbolQuery = btc ? '&symbol=BTCUSDT' : '';
+  if (isDashboard) {
+    const selector = $('market-symbol');
+    selector.value = symbol;
+    selector.addEventListener('change', () => {
+      const next = new URL(location.href);
+      next.searchParams.delete('signal');
+      if (selector.value === 'BTCUSDT') next.searchParams.set('symbol', 'BTCUSDT');
+      else next.searchParams.delete('symbol');
+      location.assign(next.href);
+    });
+    if (btc) {
+      $('chart-title').textContent = symbol;
+      document.querySelector('.brand small').textContent = 'BTCUSDT MARKET DESK';
+      $('instrument-description').textContent = 'Bitcoin Spot / USDT';
+      $('candles').setAttribute('aria-label', 'BTCUSDT candlestick chart');
+      document.querySelector('.rail-end').textContent = 'BTCUSDT · Spot Bitcoin';
+      document.querySelector('.footer span:last-child').textContent = 'BTCUSDT · UTC timestamps';
+    }
+  }
   const isHistory = route === '/history' || params.get('tab') === 'history';
   const formatter = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const timestampFormatter = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
@@ -102,11 +124,48 @@
       : '—');
   }
 
+  let socket, retryTimer, socketOpenedAt, streamedAt, stopped = false, failures = 0;
+  function connectBtc() {
+    if (!btc || stopped || socket || typeof WebSocket !== 'function') return;
+    socketOpenedAt = Date.now();
+    const ws = new WebSocket('wss://data-stream.binance.vision/ws/btcusdt@ticker');
+    socket = ws;
+    ws.addEventListener('message', event => {
+      if (stopped || socket !== ws) return;
+      let raw;
+      try { raw = JSON.parse(event.data); } catch { return; }
+      const q = { symbol, bid:Number(raw?.b), ask:Number(raw?.a), price:Number(raw?.b),
+        at:Math.min(raw?.E, Date.now()), sourceAt:raw?.E, marketState:'open' };
+      if (raw?.e !== '24hrTicker' || raw.s !== symbol || !Number.isSafeInteger(q.sourceAt) ||
+          q.sourceAt > Date.now() + 1000 || !Number.isFinite(q.ask) ||
+          q.ask < q.bid || !freshBid(q) || q.sourceAt <= (streamedAt || 0)) return;
+      streamedAt = q.sourceAt;
+      failures = 0;
+      if ((liveBid?.at || 0) > q.at) return;
+      liveBid = q;
+      marketState = 'open';
+      updateChartBid();
+      marketReadout();
+    });
+    ws.addEventListener('error', () => ws.close());
+    ws.addEventListener('close', () => {
+      if (socket === ws) socket = null;
+      if (!stopped && !retryTimer) {
+        failures++;
+        retryTimer = setTimeout(() => { retryTimer = null; connectBtc(); },
+          Math.min(30000, 1000 * 2 ** Math.min(failures, 5)));
+      }
+    });
+  }
+
   async function quote() {
+    if (btc && socket && Date.now() - Math.max(socketOpenedAt, streamedAt || 0) > 20000) socket.close();
+    if (btc && Date.now() - streamedAt <= 5000 && freshBid(liveBid)) return;
     if (quotePending) return;
     quotePending = true;
     try {
-      const q = await request('/api/dashboard/quote?paired=1', AbortSignal.timeout(5000));
+      const q = await request('/api/dashboard/quote?paired=1' + symbolQuery, AbortSignal.timeout(5000));
+      if (btc && (q.symbol !== symbol || (liveBid?.at || 0) > q.at)) return;
       const live = !q.preview && !q.stale && freshBid(q) && (!q.marketState || q.marketState === 'open');
       if (isDashboard) {
         liveBid = live ? q : null;
@@ -116,6 +175,7 @@
       }
       else feed(live ? 'live' : 'stale', q.marketState === 'closed' ? 'Market Closed' : live ? 'Market Open' : 'Quote Unavailable');
     } catch {
+      if (btc && freshBid(liveBid)) return;
       liveBid = null;
       marketState = 'unavailable';
       updateChartBid();
@@ -197,7 +257,7 @@
     overlays();
   });
   window.addEventListener('goldbot-analysis-levels', event => {
-    if (!isDashboard) return;
+    if (!isDashboard || (btc && event.detail && event.detail.symbol !== symbol)) return;
     analysisLevels = event.detail;
     showRequestedSignal = false;
     selected = analysisLevels || activeSignal;
@@ -246,7 +306,7 @@
     }
 
     const last = candles.at(-1);
-    const canUpdateCandle = candleSnapshot?.tf === tf && !candleSnapshot.stale &&
+    const canUpdateCandle = !btc && candleSnapshot?.tf === tf && !candleSnapshot.stale &&
       liveBid.at >= candleSnapshot.cachedAt && forming(last.time, liveBid.at) && forming(last.time, Date.now());
     const close = canUpdateCandle ? liveBid.price : last.close;
     if (close !== last.close) {
@@ -288,7 +348,7 @@
     lines = [];
     restoreSignals.hidden = !analysisLevels && !showRequestedSignal;
     overlayNote.textContent = selected
-      ? analysisLevels ? 'Analysis levels · XAUUSD' : 'Signal #' + selected.id + ' · ' + selected.status.toUpperCase()
+      ? analysisLevels ? 'Analysis levels · ' + symbol : 'Signal #' + selected.id + ' · ' + selected.status.toUpperCase()
       : showRequestedSignal && requestedSignalMissing ? 'Selected signal unavailable in published history.'
         : 'No active scanner signal.';
     if (!selected) return;
@@ -337,10 +397,10 @@
       $('chart-message').textContent = 'Loading market candles…';
     }
     try {
-      const data = await request('/api/dashboard/chart?tf=' + chosen,
+      const data = await request('/api/dashboard/chart?tf=' + chosen + symbolQuery,
         AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]));
       if (controller.signal.aborted) return;
-      if (!data.candles.length) throw new Error('No candles');
+      if ((btc && data.symbol !== symbol) || !data.candles.length) throw new Error('No candles');
       const scale = chart.timeScale();
       const logical = scale.getVisibleLogicalRange();
       const previous = series.data();
@@ -351,7 +411,7 @@
       const last = data.candles.at(-1);
       const prior = previous.at(-1);
       lastHistorical = { ...last };
-      if (!reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
+      if (!btc && !reset && currentChartTf === chosen && prior?.time === last.time && forming(last.time, Date.now())) {
         last.high = Math.max(last.high, prior.high);
         last.low = Math.min(last.low, prior.low);
       }
@@ -402,7 +462,7 @@
     series = chart.addCandlestickSeries({ upColor: bullish, downColor: bearish,
       borderVisible: true, borderUpColor: bullish, borderDownColor: bearish,
       wickUpColor: bullish, wickDownColor: bearish });
-    window.initGoldbotDrawings?.(chart, series);
+    window.initGoldbotDrawings?.(chart, series, symbol);
     chart.subscribeCrosshairMove(param => {
       const candle = param.seriesData.get(series);
       candleSelection = candle ? param.time : undefined;
@@ -527,6 +587,16 @@
   }
 
   if (!isStats) {
+    if (btc) {
+      connectBtc();
+      window.addEventListener('pagehide', () => {
+        stopped = true;
+        clearTimeout(retryTimer);
+        retryTimer = null;
+        socket?.close();
+      });
+      window.addEventListener('pageshow', () => { stopped = false; connectBtc(); });
+    }
     quote();
     setInterval(() => { if (!document.hidden) quote(); }, 2000);
   }
@@ -539,7 +609,7 @@
       marketReadout();
     }, 1000);
   }
-  if (isDashboard || isList) {
+  if ((isDashboard && !btc) || isList) {
     signals();
     setInterval(() => { if (!document.hidden) signals(); }, 30000);
   }

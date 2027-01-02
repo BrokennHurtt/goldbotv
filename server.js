@@ -29,6 +29,7 @@ async function publicBridge(pathname) {
 }
 const publicDashboard = createDashboard({
   directory: PUB,
+  btcMarket: require('./lib/btc-market'),
   listSince: since => require('./lib/store').listSince(since),
   listAnalytics: (since, until) => require('./lib/store').listPublishedAnalytics(since, until),
   getNews: () => require('./lib/news').getNews(),
@@ -177,11 +178,12 @@ function beginAnalysis(symbol, requestId, cachedData) {
   operation.promise = (async () => {
     try {
       if (cachedData) {
-        await require('./lib/analyze').checkWebsiteMarket(symbol);
+        if (symbol === 'BTCUSDT') await require('./lib/analyze').loadBtcMarket();
+        else await require('./lib/analyze').checkWebsiteMarket(symbol);
         return { status: 200, payload: cachedWebsitePreview(cachedData, Date.now()) };
       }
       const ai = require('./lib/analyze');
-      const data = process.env.WEBSITE_AI_ADAPTIVE === '1'
+      const data = symbol === 'BTCUSDT' ? await ai.analyzeBtc({ requestId }) : process.env.WEBSITE_AI_ADAPTIVE === '1'
         ? await ai.analyzeAdaptive(symbol, { requestId })
         : await ai.analyze(symbol, null, { requestId });
       const result = { status: 200, payload: data };
@@ -195,7 +197,7 @@ function beginAnalysis(symbol, requestId, cachedData) {
     operation.result = result;
     operation.finishedAt = Date.now();
     ANALYSIS_IN_FLIGHT.delete(symbol);
-    if (process.env.WEBSITE_AI_ADAPTIVE === '1' && result.payload.billingUncertain)
+    if ((symbol === 'BTCUSDT' || process.env.WEBSITE_AI_ADAPTIVE === '1') && result.payload.billingUncertain)
       ADAPTIVE_FAILURES.set(symbol, operation);
     console.log('[website-ai-operation]', JSON.stringify({
       requestId, httpStatus: result.status, errorCode: result.payload.code,
@@ -256,6 +258,9 @@ function lookupAnalysis(req, res) {
   if (!requestId) return sendAnalysis(res, undefined, analysisError('ANALYSIS_ID_INVALID'), 'lookup');
   if (!operation || (operation.finishedAt !== null && Date.now() - operation.finishedAt >= ANALYSIS_RECEIPT_MS))
     return sendAnalysis(res, requestId, analysisError('ANALYSIS_UNKNOWN', true), 'lookup');
+  const requestedSymbol = new URL(req.url || '/', 'http://local').searchParams.get('symbol');
+  if (requestedSymbol && requestedSymbol !== operation.symbol)
+    return sendAnalysis(res, requestId, analysisError('ANALYSIS_ID_CONFLICT'), 'lookup');
   const outcome = operation.result || { status: 202, payload: { processing: true } };
   return sendAnalysis(res, requestId, historicalReceipt(outcome), 'lookup', operation.requestId);
 }
@@ -537,6 +542,7 @@ if (pathname === '/api/chart') {
       const s = (rb.symbol || 'XAUUSD').toUpperCase();
       const img = rb.image || null;
       if (!img) return websiteAnalysis(req, res, s);
+      if (s === 'BTCUSDT') return send(res, 400, { error: 'Use BTC Market Analysis for BTCUSDT' });
 
       const today = new Date().toDateString();
       if (today !== dayStamp) { dayStamp = today; callsToday = 0; }

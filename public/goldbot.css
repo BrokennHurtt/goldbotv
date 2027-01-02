@@ -796,3 +796,11 @@ button,select { font-family:inherit; }
   .chart-ohlc,.chart-prices { gap:4px 8px; }
   #candle-at { flex-basis:100%; }
 }
+
+.symbol-picker { display: grid; gap: .3rem; font-size: .75rem; color: var(--muted); }
+.symbol-picker select { max-width: 100%; min-height: 36px; background: #121319; color: inherit; border: 1px solid #393741; border-radius: .45rem; padding: .25rem; }
+@media (max-width: 600px) {
+  .market-head { flex-wrap: wrap; }
+  .market-head .symbol-picker { order: 1; flex-basis: 100%; }
+  .market-head .symbol-picker select { width: min(100%, 230px); }
+}

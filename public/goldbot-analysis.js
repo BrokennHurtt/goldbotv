@@ -162,7 +162,7 @@
       const open = side !== 'pending' && !payload.historical &&
         (!adaptive || (Number.isFinite(valid) && valid > Date.now()));
       window.dispatchEvent(new CustomEvent('goldbot-analysis-levels', {
-        detail: open ? { entryLow, entryHigh, sl, tp1 } : null
+        detail: open ? { entryLow, entryHigh, sl, tp1, ...(btc ? { symbol:payload.symbol } : {}) } : null
       }));
       if (adaptive && open) {
         adaptiveExpiry = setTimeout(() => {
@@ -173,7 +173,10 @@
     }
   }
 
-  const receiptKey = 'goldbot-v2-market-request';
+  const btc = dashboardMode && new URLSearchParams(location.search).get('symbol') === 'BTCUSDT';
+  const marketSymbol = btc ? 'BTCUSDT' : 'XAUUSD';
+  const receiptKey = btc ? 'goldbot-v2-market-request-BTCUSDT' : 'goldbot-v2-market-request';
+  if (btc) $('free-analysis').hidden = true;
   const actions = { market: $('market-run'), free: $('free-analysis'), image: $('image-run') };
   const requestTimeout = 120000;
 
@@ -188,7 +191,7 @@
     const progress = make('div', undefined, 'analysis-progress');
     progress.dataset.action = action;
     const status = make('div', undefined, 'analysis-progress-label');
-    const description = make('span', name === 'image' ? 'AI is analyzing your chart...' : 'AI is analyzing XAUUSD...');
+    const description = make('span', name === 'image' ? 'AI is analyzing your chart...' : 'AI is analyzing ' + marketSymbol + '...');
     description.setAttribute('role', 'status');
     const elapsed = make('span', '0s');
     elapsed.setAttribute('aria-hidden', 'true');
@@ -243,7 +246,7 @@
       const options = { headers: { ...sessionHeaders, Accept: 'application/json' },
         cache: 'no-store', signal: controller.signal };
       if (authorization) options.headers.Authorization = authorization;
-      let url = '/api/analyze';
+      let url = btc ? '/api/analyze?symbol=BTCUSDT' : '/api/analyze';
       if (action === 'free') {
         url = '/api/free?symbol=XAUUSD&tf=M15';
       } else if (action === 'image') {
@@ -258,7 +261,7 @@
         options.method = existing ? 'GET' : 'POST';
         if (!existing) {
           options.headers['Content-Type'] = 'application/json';
-          options.body = JSON.stringify({ symbol: 'XAUUSD' });
+          options.body = JSON.stringify({ symbol: marketSymbol });
         }
       }
       status('', 'loading');
@@ -288,6 +291,7 @@
         throw new Error(typeof payload.error === 'string' ? payload.error : 'Analysis unavailable.');
       }
       if (requestId) sessionStorage.removeItem(receiptKey);
+      if (btc && action === 'market' && payload.symbol !== marketSymbol) throw new Error('Unexpected instrument in analysis result.');
       const target = $(name + '-result');
       result(target, payload, name === 'market');
       markHistorical(target, Boolean(payload.historical));

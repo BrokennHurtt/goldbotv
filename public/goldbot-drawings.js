@@ -1,4 +1,4 @@
-window.initGoldbotDrawings = function(chart, series) {
+window.initGoldbotDrawings = function(chart, series, symbol = "XAUUSD") {
   const host = document.getElementById('candles');
   if (host.dataset.drawingsReady) return;
   host.dataset.drawingsReady = 'true';
@@ -83,7 +83,7 @@ window.initGoldbotDrawings = function(chart, series) {
   let hover = null;
   let selected = null;
   let drag = null;
-  const storageKey = 'goldbot-drawings-XAUUSD-v1';
+  const storageKey = 'goldbot-drawings-' + symbol + '-v1';
   let drawings = [];
   let data = series.data();
   let dirty = true;
