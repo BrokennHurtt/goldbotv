@@ -16,7 +16,7 @@ const date = Date.parse('2026-12-21T12:00:03Z');
 const spans = { M15: 900, H1: 3600, H4: 14400 };
 const copied = value => JSON.parse(JSON.stringify(value));
 
-test('engine records the actual eligible tied FVG after Variant B invalidation, raw consumed bars and stop anchor without changing output', async () => {
+test('engine records the actual eligible tied FVG after Variant B invalidation, raw consumed bars and stop anchor with only the intraday target changed', async () => {
   const calls = [];
   const candles = Object.fromEntries(Object.entries(spans).map(([tf, span]) => {
     const first = Math.floor(date / 1000 / span) * span - span * 200;
@@ -37,12 +37,19 @@ test('engine records the actual eligible tied FVG after Variant B invalidation, 
       './smc': {fvgs:()=>[{type:'bear',low:104,high:106,i:196},{type:'bear',low:104,high:107,i:197}]}
     })[name]
   };
-  const old = execFileSync('git',['show','3afa1643:lib/engine.js'],{encoding:'utf8'});
+  const old = execFileSync('git',['show','8d1368852bcdfa91d6c9a2c39d13f67fb741afa8:lib/engine.js'],{encoding:'utf8'});
   const expected = await load('engine',context,'',old).analyzeEngine('XAUUSD','intraday',12);
   calls.length=0;
-  const actual = await load('engine',context).analyzeEngine('XAUUSD','intraday',12);
+  const engine = load('engine',context);
+  const actual = await engine.analyzeEngine('XAUUSD','intraday',12);
   assert.equal(actual.signal.verdict,'SELL');
-  assert.deepEqual(copied(actual),copied(expected));
+  assert.equal(expected.signal.rr_tp1, 1.1);
+  assert.equal(actual.signal.rr_tp1, 1.2);
+  assert.equal(engine.MODES.scalp.tp1R, 1.2);
+  assert.equal(engine.MODES.swing.tp1R, 2.0);
+  assert.deepEqual(copied(actual), copied({
+    ...expected, signal: { ...expected.signal, tp1: actual.signal.tp1, rr_tp1: 1.2 }
+  }));
   const data = copied(actual.signalEvidence());
   assert.deepEqual(calls,[['M15',200],['H1',200],['H4',200]]);
   assert.deepEqual(data.inputs.frames.map(f=>[f.timeframe,f.provider,f.source_symbol,f.candles.length]),
@@ -53,6 +60,40 @@ test('engine records the actual eligible tied FVG after Variant B invalidation, 
   assert.equal(zone.first_invalidation_candle,null);
   assert.equal(data.risk_evidence.atr,10);
   assert.equal(data.risk_evidence.unclamped_sl,data.risk_evidence.sl_anchor+1.5);
+  const { raw_entry, raw_sl, raw_tp1, rr_tp1 } = data.risk_evidence;
+  const mid = (raw_entry.low + raw_entry.high) / 2;
+  assert.equal(rr_tp1, 1.2);
+  assert.equal(raw_tp1, mid - (raw_sl - mid) * 1.2);
+  assert.equal(actual.signal.tp1, Number(raw_tp1.toFixed(actual.decimals)));
+  assert.ok(actual.signal.tp1 < expected.signal.tp1);
+
+  const fixture = storeFixture([{ ok:true, text:async ()=>'42' }]);
+  const scanner = load('scanner', {
+    Date: context.Date,
+    require: name => ({ fs: {}, path:require('node:path'), './engine':{}, './card':{},
+      './market':{}, './store':fixture.store,
+      './exness-xauusd-sessions': require('../lib/exness-xauusd-sessions') })[name]
+  }, 'module.exports.capture = { storeRow, buildMsg };').capture;
+  const m15End = (candles.M15[199].t + spans.M15) * 1000;
+  const message = scanner.buildMsg(actual, actual.signal, 'LIMIT');
+  assert.equal(await scanner.storeRow(actual, actual.signal, 'pending', [], null, message, m15End), 42);
+  const { p_row: row, p_message: telegram } = fixture.requests[0].body;
+  assert.equal(row.tp1, actual.signal.tp1);
+  assert.equal(row.sl, expected.signal.stop_loss);
+  assert.equal(row.valid_minutes, expected.signal.valid_minutes);
+  assert.ok(telegram.includes('TP1 <code>' + row.tp1.toFixed(actual.decimals) + '</code>'));
+
+  const { levels } = load('tracker', { require:()=>({}) }, 'module.exports.levels = lv;');
+  const { project } = load('dashboard-ui', { require }, 'module.exports.project = safeSignal;');
+  const shown = project({ ...row, sent:true, id:42 });
+  assert.equal(shown.tp1, row.tp1);
+  const ratio = (shown.tp1 - (shown.entryLow + shown.entryHigh) / 2) /
+    (shown.sl - (shown.entryLow + shown.entryHigh) / 2) * -1;
+  assert.equal(levels(row).rr.toFixed(2), ratio.toFixed(2));
+  assert.ok(telegram.includes('R:R: 1:' + ratio.toFixed(2)));
+  const legacy = { ...row, tp1:expected.signal.tp1 };
+  assert.equal(project({ ...legacy, sent:true, id:41 }).tp1, expected.signal.tp1);
+  assert.equal(levels(legacy).tp1, expected.signal.tp1);
 });
 
 test('V3 BPR evidence preserves both parent FVGs and the original risk result', () => {
@@ -119,7 +160,8 @@ test('queue is deferred and bounded; one retry uses the same idempotency key', a
 test('evidence database failure occurs after signal acknowledgement and does not affect the scanner result', async () => {
   const f=storeFixture([{ok:true,text:async()=>'42'}, {ok:false,status:500}, {ok:false,status:500}]);
   const scanner=load('scanner',{__dirname:'test',console:{warn(){}},require:name=>({
-    fs, path:require('node:path'),'./engine':{},'./card':{},'./market':{},'./store':f.store
+    fs, path:require('node:path'),'./engine':{},'./card':{},'./market':{},'./store':f.store,
+    './exness-xauusd-sessions':require('../lib/exness-xauusd-sessions')
   })[name]},'module.exports.storeRow = storeRow;');
   const signal={verdict:'SELL',entry:{low:101,high:102,type:'limit'},stop_loss:108,tp1:94,confidence:80};
   const id=await scanner.storeRow({strategy:'FVG-06 V3',symbol:'XAUUSD', tf:'M15',

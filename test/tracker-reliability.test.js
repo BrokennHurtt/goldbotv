@@ -24,6 +24,7 @@ function marketHarness(now, fetch, reserve) {
     process: { env: { TWELVE_KEY: 'fixture' } },
     Date: class extends Date { static now() { return now(); } },
     require: id => {
+      if (id === './exness-xauusd-sessions') return require('../lib/exness-xauusd-sessions');
       assert.equal(id, './api-budget');
       return { reserveTwelveCredit: reserve };
     } };
@@ -63,6 +64,7 @@ function harness(initial = original) {
     vm.runInNewContext(lib('tracker'), {
       module, Date: Clock, process: { env: {} }, console: { warn(){}, error(){} },
       require: id => {
+        if (id === './exness-xauusd-sessions') return require('../lib/exness-xauusd-sessions');
         if (id === './store') return store;
         assert.equal(id, './market');
         return { ...validators, biquotePrice: async () => row.status === 'open' ? { bid: 3545, ask: 3546 } : { bid: 3542, ask: 3543 },
@@ -93,6 +95,27 @@ test('#298: creation overlap remains ambiguous even with MT5 coverage and a late
   assert.equal(h.row().hit_price,null);
   assert.equal(h.row().filled_at,undefined);
   assert.deepEqual(h.alerts,['EXPIRED — UNVERIFIED']);
+});
+
+test('expiry during a scheduled close preserves the original deadline and sends one atomic closure', async () => {
+  const close = Date.parse('2026-11-04T21:58:00Z');
+  const deadline = close + 3 * minute;
+  const beforeClose = { t: (close - minute) / 1000, o: 3545, h: 3546, l: 3544, c: 3545 };
+  const bogusFill = { t: close / 1000, o: 3543, h: 3544, l: 3542, c: 3543 };
+  const h = harness({ ...original, at: close - minute, valid_until: deadline });
+  h.offers.mt5 = [beforeClose, bogusFill];
+  await h.tick(deadline - 1);
+  assert.equal(h.row().status, 'pending');
+  h.restart();
+  await h.tick(deadline);
+  assert.equal(h.row().status, 'expired');
+  assert.equal(h.row().closed_at, deadline);
+  assert.equal(h.row().filled_at ?? null, null);
+  assert.equal(h.alerts.length, 1);
+  assert.doesNotMatch(h.alerts[0], /UNVERIFIED/);
+  h.restart();
+  await h.tick(deadline + 180000);
+  assert.equal(h.alerts.length, 1);
 });
 
 test('complete MT5 history verifies fill and stop without TwelveData or duplicate notifications', async () => {

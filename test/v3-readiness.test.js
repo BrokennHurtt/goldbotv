@@ -14,7 +14,7 @@ function load(name, context) {
   return module.exports;
 }
 
-function tracker(values, at = '2026-03-01T00:01:30Z', reserve = async () => {}) {
+function tracker(values, at = '2026-03-02T00:01:30Z', reserve = async () => {}) {
   let calls = 0;
   const now = Date.parse(at);
   const market = load('market', {
@@ -22,6 +22,7 @@ function tracker(values, at = '2026-03-01T00:01:30Z', reserve = async () => {}) 
     process: { env: { TWELVE_KEY: 'fixture' } },
     AbortSignal,
     require(name) {
+      if (name === './exness-xauusd-sessions') return require('../lib/exness-xauusd-sessions');
       assert.equal(name, './api-budget');
       return { async reserveTwelveCredit(kind) { assert.equal(kind, 'tracker'); await reserve(); } };
     },
@@ -40,28 +41,28 @@ function bar(datetime, open = '3000') {
 test('tracker rejects numeric coercion and impossible UTC dates', async () => {
   await assert.rejects(tracker([bar('2026-02-29 00:00:00')]).trackerCandles(), /Invalid tracker timestamp/);
   for (const open of [true, [3000], '0xbb8', null]) {
-    await assert.rejects(tracker([bar('2026-03-01 00:00:00', open)]).trackerCandles(), /Invalid tracker OHLC/);
+    await assert.rejects(tracker([bar('2026-03-02 00:00:00', open)]).trackerCandles(), /Invalid tracker OHLC/);
   }
 });
 
 test('tracker retains freshness, coverage and in-flight credit sharing', async () => {
-  const market = tracker([bar('2026-03-01 00:01:00'), bar('2026-03-01 00:00:00', 3000)]);
+  const market = tracker([bar('2026-03-02 00:01:00'), bar('2026-03-02 00:00:00', 3000)]);
   const [a, b] = await Promise.all([market.trackerCandles(), market.trackerCandles()]);
   assert.equal(a.length, 1);
   assert.deepEqual(a, b);
   assert.notEqual(a, b);
   assert.equal(market.calls(), 1);
   assert.equal(market.validateTrackerCoverage(a, a[0].t * 1000 - 60000, a[0].t * 1000 + 60000).ok, false);
-  const closed = bar('2026-03-01 00:00:00');
+  const closed = bar('2026-03-02 00:00:00');
   await assert.rejects(tracker([closed, closed]).trackerCandles(), /Duplicate/);
-  await assert.rejects(tracker([bar('2026-03-01 00:02:00')]).trackerCandles(), /Future/);
-  await assert.rejects(tracker([closed], '2026-03-01T00:04:00Z').trackerCandles(), /Stale/);
-  await assert.rejects(tracker([bar('2026-03-01 00:01:00')]).trackerCandles(), /No closed/);
+  await assert.rejects(tracker([bar('2026-03-02 00:02:00')]).trackerCandles(), /Future/);
+  await assert.rejects(tracker([closed], '2026-03-02T00:04:00Z').trackerCandles(), /Stale/);
+  await assert.rejects(tracker([bar('2026-03-02 00:01:00')]).trackerCandles(), /No closed/);
 });
 
 test('credit denial prevents provider access and a retry can reserve later', async () => {
   let attempts = 0;
-  const market = tracker([bar('2026-03-01 00:00:00')], undefined, async () => {
+  const market = tracker([bar('2026-03-02 00:00:00')], undefined, async () => {
     if (++attempts === 1) throw new Error('Budget denied');
   });
   await assert.rejects(market.trackerCandles(), /Budget denied/);
@@ -78,9 +79,11 @@ function scanner(env = {}) {
     fs: { readFileSync: () => '{}', writeFileSync() {} }, path,
     './engine': { analyzeEngine: (...args) => new Promise(resolve => scans.push({ args, resolve })) },
     './card': {}, './market': {}, './store': {},
-    './fvg06-v3': { fallback() {} }
+    './exness-xauusd-sessions': require('../lib/exness-xauusd-sessions'),
+    './fvg06-v3': { fallback() {} }, './news': { async getNews() { return null; } }
   };
   const worker = load('scanner', {
+    Date: class extends Date { static now() { return Date.parse('2026-03-02T12:00:00Z'); } },
     require(name) { assert.ok(Object.hasOwn(deps, name), name); return deps[name]; },
     process: { env }, setTimeout(fn) { timers.set(++nextId, fn); return nextId; },
     clearInterval(id) { timers.delete(id); },

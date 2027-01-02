@@ -11,6 +11,8 @@ function load(name, extras) {
   const module = { exports: {} };
   const context = { module, __dirname:path.dirname(filename), process: { env: {} },
     console: { info() {}, log() {}, warn() {}, error() {} }, ...extras };
+  context.require = id => id === './exness-xauusd-sessions'
+    ? require('../../lib/exness-xauusd-sessions') : extras.require(id);
   context.global = context;
   vm.runInNewContext(fs.readFileSync(filename,'utf8'),context,{filename});
   return module.exports;
@@ -201,6 +203,9 @@ test('scanner survives repeated provider failures and restart across two simulat
     require(name){
       const dependencies={'fs':{readFileSync:()=> '{}',writeFileSync(){}},'path':path,
         './engine':{async analyzeEngine(){
+          const minuteOfDay = new Date(state.now).getUTCHours() * 60 + new Date(state.now).getUTCMinutes();
+          assert(minuteOfDay < 21 * 60 + 58 || minuteOfDay >= 23 * 60 + 2,
+            'Scanner must skip the winter close and close-only interval');
           scans++;
           if(scans%7===0) throw Error('provider failure secret fixture');
           return {signal:{verdict:'WAIT',rationale:'fixture'},price:3000,indicators:{atr:10}};
@@ -227,7 +232,7 @@ test('scanner survives repeated provider failures and restart across two simulat
   }
   scanner.stop();
   assert.equal(timers.size,0);
-  assert.equal(scans,194);
+  assert.equal(scans,184); // Five scheduled scans per daily break, across two breaks.
   assert.equal(diagnostics.filter(x=>x.event==='scan_failure').length,Math.floor(scans/7));
   assert(!JSON.stringify(diagnostics).includes('secret'));
   assert(diagnostics.filter(x=>x.scheduledAt!==undefined).every(x=>(x.startedAt??x.scanId)===x.scheduledAt));
